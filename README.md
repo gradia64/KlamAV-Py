@@ -9,10 +9,10 @@
 
 **License:** GNU General Public License v3.0
 
-Minimal frontend for ClamAV via clamd — CLI and GUI for Linux.
+Minimal frontend for ClamAV via clamd, with a CLI and a GUI for Linux.
 
 <p align="center">
-  <img src="docs/screenshots/scan.png" alt="KlamAV-Py — scan" width="45%" />
+  <img src="docs/screenshots/scan.png" alt="KlamAV-Py: scan" width="45%" />
   <img src="docs/screenshots/quarantine.png" alt="Quarantine" width="45%" />
 </p>
 <p align="center">
@@ -39,7 +39,7 @@ Minimal Python rewrite of the idea behind KlamAV 0.22 (frontend to ClamAV), with
 
 - clamav-daemon installed and active (clamd), not just the clamscan/freshclam binaries: this project talks to the daemon over a socket, it does not invoke external executables for scanning.
 - Python 3.10+ as the declared baseline. The actual technical minimum is 3.9 (Path.is_relative_to); the walrus operator used in clamd_client.py exists since 3.8. Tested locally on 3.14 (Debian Sid) and in CI on 3.10–3.14.
-- CLI: no external runtime dependencies — runs even with the system Python, no venv.
+- CLI: no external runtime dependencies; it runs even with the system Python, no venv.
 - GUI: PySide6, must be installed in a dedicated venv (see below), not in the system Python.
 - GUI, only for updating the virus database via the "Aggiorna Database" (update the database) button: freshclam in PATH and pkexec (PolicyKit) available, since the operation requires root privileges.
 - GUI, only for integration with Dolphin's context menu: a KDE Plasma environment with kbuildsycoca5/kbuildsycoca6.
@@ -152,14 +152,14 @@ The directory passed to `--quarantine` is always excluded automatically from tra
 
 ## CLI: scan options
 
-- `--quarantine DIR` — move infected files to DIR (created with permissions 0700).
-- `--exclude DIR` — directory to exclude from recursive traversal (repeatable). Excluded directories are not even read (pruning): useful for caches, Trash, synced network mounts.
-- `--max-stream-size BYTES` — threshold for the dimensional pre-check (default 25MB, aligned with StreamMaxLength in clamd.conf; 0 disables the pre-check).
-- `--log-errors FILE` — detail of every error (path and reason) to file. The file is created with permissions 0600; symlinks, FIFOs and files already existing owned by another user are refused (exit 2). Avoid shared directories like /tmp anyway: the log lists paths of your files.
-- `--version` — print the version and exit (global option, not of the scan subcommand).
-- `--no-persistent` / `--session-batch-size N` — control of the persistent session (see dedicated section).
+- `--quarantine DIR`: move infected files to DIR (created with permissions 0700).
+- `--exclude DIR`: directory to exclude from recursive traversal (repeatable). Excluded directories are not even read (pruning): useful for caches, Trash, synced network mounts.
+- `--max-stream-size BYTES`: threshold for the dimensional pre-check (default 25MB, aligned with StreamMaxLength in clamd.conf; 0 disables the pre-check).
+- `--log-errors FILE`: detail of every error (path and reason) to file. The file is created with permissions 0600; symlinks, FIFOs and files already existing owned by another user are refused (exit 2). Avoid shared directories like /tmp anyway: the log lists paths of your files.
+- `--version`: print the version and exit (global option, not of the scan subcommand).
+- `--no-persistent` / `--session-batch-size N`: control of the persistent session (see dedicated section).
 
-Exit codes of `scan` — useful for monitoring scripts or for a systemd unit you write yourself (`OnFailure=`). The first case that applies wins, in this order:
+Exit codes of `scan`, useful for monitoring scripts or for a systemd unit you write yourself (`OnFailure=`). The first case that applies wins, in this order:
 
 | Order | Exit | Case |
 | --- | --- | --- |
@@ -187,17 +187,17 @@ klamav-py --unacknowledge 3f2a9c01be47   # by hash prefix or by path
 
 ## Persistent session, dimensional pre-check, reconstruction
 
-By default `scan_stream` reuses a single connection (IDSESSION session) for several files in a row instead of opening a new one for each — on trees with tens of thousands of files this avoids repeated connect overhead. The session is still closed and reopened every 500 files (`--session-batch-size`) to limit the impact of undocumented limits on very long sessions, and recreated from scratch whenever something goes wrong: a problematic file does not compromise the rest of the scan.
+By default `scan_stream` reuses a single connection (IDSESSION session) for several files in a row instead of opening a new one for each: on trees with tens of thousands of files this avoids repeated connect overhead. The session is still closed and reopened every 500 files (`--session-batch-size`) to limit the impact of undocumented limits on very long sessions, and recreated from scratch whenever something goes wrong: a problematic file does not compromise the rest of the scan.
 
 When clamd closes the connection (typical case: rejection for StreamMaxLength), the session is marked dead and recreated before the next file, so subsequent files do not die in cascade on an already-closed connection.
 
-Dimensional pre-check: files above the threshold (default 25MB, like StreamMaxLength) are not sent to clamd at all — they exit immediately with status TOO_LARGE ("not verified"), distinct from real errors in both CLI and GUI. Without the pre-check, clamd rejects the stream halfway through sending, closing the connection: the error the user would see would be a "broken pipe" on a file that is actually fine (see "Diagnosing common errors").
+Dimensional pre-check: files above the threshold (default 25MB, like StreamMaxLength) are not sent to clamd at all: they exit immediately with status TOO_LARGE ("not verified"), distinct from real errors in both CLI and GUI. Without the pre-check, clamd rejects the stream halfway through sending, closing the connection: the error the user would see would be a "broken pipe" on a file that is actually fine (see "Diagnosing common errors").
 
-The pre-check has a known and accepted race — a file that grows above threshold between the check and the send is still handled by the fallback that classifies stream errors on above-threshold files as TOO_LARGE.
+The pre-check has a known and accepted race: a file that grows above threshold between the check and the send is still handled by the fallback that classifies stream errors on above-threshold files as TOO_LARGE.
 
 Non-regular entries (since 0.1.5): symlinks, sockets, FIFOs and devices are discarded during traversal and not sent to clamd.
 
-`os.walk()` classifies as "file" everything that is not a directory, so they ended up in the list to scan with two consequences: dangling symlinks (very frequent in node_modules and in cleaned pnpm stores) produced hundreds of false ERROR "[Errno 2] No such file or directory", and `open()` on a FIFO without a writer BLOCKS indefinitely in the kernel — no exception, no timeout: a single FIFO in the tree hung the whole scan.
+`os.walk()` classifies as "file" everything that is not a directory, so they ended up in the list to scan with two consequences: dangling symlinks (very frequent in node_modules and in cleaned pnpm stores) produced hundreds of false ERROR "[Errno 2] No such file or directory", and `open()` on a FIFO without a writer BLOCKS indefinitely in the kernel, with no exception and no timeout: a single FIFO in the tree hung the whole scan.
 
 They are not coverage holes: a symlink has no content of its own (the target, if in the tree, is scanned as a real file), and sockets, FIFOs and devices have no persistent infectable content. That is why they do not appear in results and do not enter the invariant `scanned = clean + infected + errors + too_large`; they are counted separately and shown in the CLI summary. TOO_LARGE and permission denied remain visible precisely because they are real holes.
 
@@ -215,21 +215,21 @@ At the end of a scan the CLI prints a summary of errors grouped by type (e.g. "2
 
 PySide6 single-window application with sidebar and a style inspired by KDE Plasma (always uses system palette colors, never hardcoded colors, except for semantic states like "infected"). Eight sections. The interface is currently available in Italian only: page names and labels are given with the Italian text in parentheses, as the application shows it.
 
-- **Scan** (Scansione) — manual scan on a chosen path, in a separate QThread (ScanWorker): the window stays responsive even on large directories, and the status bar shows the file being processed in real time (with text elision to keep the layout from growing on long paths). Counters distinguish scanned / infected / errors / not verified (too large), and only infected/errors/not-verified produce rows in the list.
+- **Scan** (Scansione): manual scan on a chosen path, in a separate QThread (ScanWorker): the window stays responsive even on large directories, and the status bar shows the file being processed in real time (with text elision to keep the layout from growing on long paths). Counters distinguish scanned / infected / errors / not verified (too large), and only infected/errors/not-verified produce rows in the list.
 - **Pause / Resume.** Pause has whole-file granularity: the streaming file completes, then the worker stops (the button follows the worker's signals, not the click, so the shown state is always the actual one). "Interrompi" (stop) stays active even while paused. After a pause longer than ~25s (close to clamd's IdleTimeout, 30s by default) the session is proactively recreated on resume, to avoid a fake error on the first file. With the window minimized to tray, the icon tooltip shows the counters of the running scan and the pause state.
-- **Manual quarantine by default.** The "Metti in quarantena automaticamente i file infetti" (quarantine infected files automatically) checkbox is disabled by default: reported files stay where they are and you move them with "Metti in quarantena i selezionati" (quarantine selected) — handy to evaluate a false positive before moving anything. "Copia log" (copy log) copies all rows of the list (infected, errors, not verified) to the clipboard.
-- **History** (Cronologia) — persistent log (~/.local/share/klamav-py/history.json, last 1000 entries; directory is 0700 and files 0600, because they list scanned paths and infected files) with date/time, type, path, scanned, infected, errors, not verified, unreadable folders, already acknowledged and I/O failures (a subset of errors), plus the reason for an incomplete or deferred scan. Scheduled scans also index the detailed log on disk (tooltip on the row): the infected/error detail of a background scan, which passes through no UI list, thus stays always inspectable.
-- **Quarantine** (Quarantena) — reads the same JSON index used by the CLI (index.json in the quarantine directory): the two tools are interchangeable on the same data. Restore to original location (with restoration of original permissions, explicit refusal if the path has meanwhile been reoccupied) or permanent deletion.
-- **Heuristic findings** (Segnalazioni Euristiche) — files detected but left in place in the session's scans: mostly heuristic detections (a suspicion, not a known malware, often a false alarm, such as an email whose links lead to a domain other than the one shown), plus any known malware found in a mail archive or in a file with more than one name, which the Type (Tipo) column shows in red, with "Ho verificato, non segnalare più" (I have verified, do not report again) (acknowledgement, see "Unmoved findings and acknowledgement") and "Elimina…" (delete) with confirmation; below, the recorded acknowledgements, revocable.
-- **Updates** (Aggiornamenti) — two panels: "Aggiornamento del programma" (program update: version in use and the "Controlla aggiornamenti" button, see below) and "Aggiornamento database virus" (virus database), which downloads virus definitions by running `freshclam --stdout` via pkexec (PolicyKit authentication), stopping the system clamav-freshclam/freshclam daemon to avoid lock conflicts on the log file and restarting it at the end. Since 0.1.7 the restart also happens if the update is interrupted (logout, signal), and concerns only services that were active before: a daemon stopped on purpose stays stopped. Output shown in real time. Choosing "Esci" (quit) during the update, the app closes as soon as it finishes instead of interrupting it. By default it starts automatically 1.5s after app startup (disable in Settings).
-- **Real-Time** — log of automatic scans on monitored folders (configurable in Settings). Uses QFileSystemWatcher: creation/modification of a file → scan after a 3s debounce (to avoid scanning files still being written), and infected files are always quarantined automatically. Files too large are labelled "Non verificato" (not verified), not "Sicuro" (safe) (see design choices).
-- **Scheduling** (Pianificazione) — recurring scan (every N hours or days) on a chosen folder, via internal QTimer: requires the app running (even minimized to tray). During execution the page shows status and live counters; the tray tooltip reflects progress; at the end of the scan the detailed log is written to ~/.local/share/klamav-py/logs/scheduled-<timestamp>.log (rotation: last 10 runs) and referenced in History. Up to 0.1.21 there was also a scheduled system scan (see "Scheduled scans").
-- **Settings** (Impostazioni) — clamd socket, quarantine directory, folders monitored for Real-Time (with indicator "Real-Time active on N folders (M subfolders included, recursive)"), autostart at login, start minimized to tray, DB update at startup, "Controlla aggiornamenti all'avvio" option (application update check at startup), Dolphin integration.
-- **Info** — program name and version, description, license, links to the source code and the issue tracker, maintainer (gradia <gradia@disroot.org>), Python, Qt and PySide6 versions.
+- **Manual quarantine by default.** The "Metti in quarantena automaticamente i file infetti" (quarantine infected files automatically) checkbox is disabled by default: reported files stay where they are and you move them with "Metti in quarantena i selezionati" (quarantine selected), useful to evaluate a false positive before moving anything. "Copia log" (copy log) copies all rows of the list (infected, errors, not verified) to the clipboard.
+- **History** (Cronologia): persistent log (~/.local/share/klamav-py/history.json, last 1000 entries; directory is 0700 and files 0600, because they list scanned paths and infected files) with date/time, type, path, scanned, infected, errors, not verified, unreadable folders, already acknowledged and I/O failures (a subset of errors), plus the reason for an incomplete or deferred scan. Scheduled scans also index the detailed log on disk (tooltip on the row): the infected/error detail of a background scan, which passes through no UI list, thus stays always inspectable.
+- **Quarantine** (Quarantena): reads the same JSON index used by the CLI (index.json in the quarantine directory): the two tools are interchangeable on the same data. Restore to original location (with restoration of original permissions, explicit refusal if the path has meanwhile been reoccupied) or permanent deletion.
+- **Heuristic findings** (Segnalazioni Euristiche): files detected but left in place in the session's scans: mostly heuristic detections (a suspicion, not a known malware, often a false alarm, such as an email whose links lead to a domain other than the one shown), plus any known malware found in a mail archive or in a file with more than one name, which the Type (Tipo) column shows in red, with "Ho verificato, non segnalare più" (I have verified, do not report again) (acknowledgement, see "Unmoved findings and acknowledgement") and "Elimina…" (delete) with confirmation; below, the recorded acknowledgements, revocable.
+- **Updates** (Aggiornamenti): two panels: "Aggiornamento del programma" (program update: version in use and the "Controlla aggiornamenti" button, see below) and "Aggiornamento database virus" (virus database), which downloads virus definitions by running `freshclam --stdout` via pkexec (PolicyKit authentication), stopping the system clamav-freshclam/freshclam daemon to avoid lock conflicts on the log file and restarting it at the end. Since 0.1.7 the restart also happens if the update is interrupted (logout, signal), and concerns only services that were active before: a daemon stopped on purpose stays stopped. Output shown in real time. Choosing "Esci" (quit) during the update, the app closes as soon as it finishes instead of interrupting it. By default it starts automatically 1.5s after app startup (disable in Settings).
+- **Real-Time**: log of automatic scans on monitored folders (configurable in Settings). Uses QFileSystemWatcher: creation/modification of a file → scan after a 3s debounce (to avoid scanning files still being written), and infected files are always quarantined automatically. Files too large are labelled "Non verificato" (not verified), not "Sicuro" (safe) (see design choices).
+- **Scheduling** (Pianificazione): recurring scan (every N hours or days) on a chosen folder, via internal QTimer: requires the app running (even minimized to tray). During execution the page shows status and live counters; the tray tooltip reflects progress; at the end of the scan the detailed log is written to ~/.local/share/klamav-py/logs/scheduled-<timestamp>.log (rotation: last 10 runs) and referenced in History. Up to 0.1.21 there was also a scheduled system scan (see "Scheduled scans").
+- **Settings** (Impostazioni): clamd socket, quarantine directory, folders monitored for Real-Time (with indicator "Real-Time active on N folders (M subfolders included, recursive)"), autostart at login, start minimized to tray, DB update at startup, "Controlla aggiornamenti all'avvio" option (application update check at startup), Dolphin integration.
+- **Info**: program name and version, description, license, links to the source code and the issue tracker, maintainer (gradia <gradia@disroot.org>), Python, Qt and PySide6 versions.
 
 ## Real-Time monitoring: how it works (0.1.5)
 
-QFileSystemWatcher is not recursive: it watches exactly the folders passed to it. Until 0.1.4 this meant files created in SUBFOLDERS of a monitored folder generated no event at all — the interface declared Real-Time active on a folder while staying blind to everything underneath.
+QFileSystemWatcher is not recursive: it watches exactly the folders passed to it. Until 0.1.4 this meant files created in SUBFOLDERS of a monitored folder generated no event at all: the interface declared Real-Time active on a folder while staying blind to everything underneath.
 
 Since 0.1.5 the configured folders are expanded recursively (symlinks not followed, hidden folders skipped because they are mostly caches generating events continuously). Three paths keep coverage up to date:
 
@@ -241,17 +241,17 @@ Files already present in a folder discovered AFTER startup are analyzed, not bas
 
 Every watched folder consumes an inotify watch, and fs.inotify.max_user_watches is shared with ALL of the user's processes (IDEs, cloud syncers, indexers). That is why there is a cap (MAX_WATCH_DIRS, default 8000): check your own limit with `cat /proc/sys/fs/inotify/max_user_watches` and tune accordingly.
 
-Both reaching the cap and addPaths() failures are reported explicitly in the status indicator — a Real-Time that declares itself active while blind on half the folders is worse than one that is off.
+Both reaching the cap and addPaths() failures are reported explicitly in the status indicator: a Real-Time that declares itself active while blind on half the folders is worse than one that is off.
 
 The program version is visible in the window title, in the resting tooltip of the system tray and in the Settings panel.
 
-All settings are saved with QSettings (organization "KlamAV-Py", application "KlamAV-Py" — on Linux typically ~/.config/KlamAV-Py/KlamAV-Py.conf). Settings from versions earlier than 0.1.3-2 (file ~/.config/KlamAV/KlamAV.conf) are migrated automatically on first startup; the old file stays on disk.
+All settings are saved with QSettings (organization "KlamAV-Py", application "KlamAV-Py"; on Linux typically ~/.config/KlamAV-Py/KlamAV-Py.conf). Settings from versions earlier than 0.1.3-2 (file ~/.config/KlamAV/KlamAV.conf) are migrated automatically on first startup; the old file stays on disk.
 
 ## Intentional design choices
 
-Manual quarantine in Scan, automatic in Real-Time. Not an inconsistency: folders monitored in Real-Time are typically destinations of files just downloaded/received from outside (e.g. ~/Downloads) — the risk of a false positive on a new, never-touched file is low, so acting immediately makes sense. The Scan page can be pointed at folders with important data, where a false positive should be verified before moving anything.
+Manual quarantine in Scan, automatic in Real-Time. Folders monitored in Real-Time are typically destinations of files just downloaded/received from outside (e.g. ~/Downloads), and the risk of a false positive on a new, never-touched file is low, so acting immediately makes sense. The Scan page can be pointed at folders with important data, where a false positive should be verified before moving anything.
 
-"One scan at a time" guard between manual and scheduled. A manual scan does not start if a scheduled one is running (and vice versa the scheduled one skips, with an explicit entry in History and a notification, if a manual one is active). Reasons: contention on clamd (two home-wide traversals in parallel double the daemon's I/O and memory) and double load on the filesystem. Real-Time is deliberately exempt from the guard: it is the primary protection, acts on single files (seconds), and clamd handles concurrent connections by design — suspending it while a manual scan runs would be worse. A paused scan counts as "in progress" for the guard: it blocks scheduling until it resumes or is stopped.
+"One scan at a time" guard between manual and scheduled. A manual scan does not start if a scheduled one is running (and vice versa the scheduled one skips, with an explicit entry in History and a notification, if a manual one is active). Reasons: contention on clamd (two home-wide traversals in parallel double the daemon's I/O and memory) and double load on the filesystem. Real-Time is deliberately exempt from the guard: it is the primary protection, acts on single files (seconds), and clamd handles concurrent connections by design; suspending it while a manual scan runs would be worse. A paused scan counts as "in progress" for the guard: it blocks scheduling until it resumes or is stopped.
 
 Exclusion of the quarantine directory. Quarantined files are data managed by the application: they are excluded from traversal (pruning, not even read) and, as defense in depth, quarantine_file() explicitly refuses to re-quarantine a file already inside the quarantine directory. Without these guards, a home-wide scan would detect old EICARs in quarantine on every cycle, inflating infected and errors forever with "ghosts" already managed.
 
@@ -294,23 +294,23 @@ If you still want a scan with the GUI closed, you can write a user unit with the
 
 ## Diagnosing common errors
 
-On a home-wide scan of a real development machine (330k+ files) the residual errors are physiological and recognizable:
+On a home-wide scan of a real development machine (330k+ files) the residual errors are expected and recognizable:
 
-- **"Broken pipe" on large files** — clamd rejected the stream for StreamMaxLength (25MB by default in clamd.conf), closing the connection halfway through sending. With the dimensional pre-check active it has almost disappeared: files above threshold exit as "not verified" without touching the session. To raise the limit:
-  `StreamMaxLength 100M` in clamd.conf and restart clamd — with the trade-off that a higher limit makes it easier to flood clamd with huge streams.
+- **"Broken pipe" on large files**: clamd rejected the stream for StreamMaxLength (25MB by default in clamd.conf), closing the connection halfway through sending. With the dimensional pre-check active it has almost disappeared: files above threshold exit as "not verified" without touching the session. To raise the limit:
+  `StreamMaxLength 100M` in clamd.conf and restart clamd, with the trade-off that a higher limit makes it easier to flood clamd with huge streams.
 
-  Honesty note: even files within the stream limit remain subject to clamd's MaxScanSize/MaxFileSize/MaxRecursion (approximate defaults 100M/25M/16): a bulky archive may come out "OK" with a partial scan — a limit of clamd itself, not detectable by this project.
+  Note: even files within the stream limit remain subject to clamd's MaxScanSize/MaxFileSize/MaxRecursion (approximate defaults 100M/25M/16): a bulky archive may come out "OK" with a partial scan. This is a limit of clamd itself, not detectable by this project.
 
-- **Errno 13 "Permission denied"** — real filesystem permissions (e.g. files owned by Docker containers inside the home). Not a problem of the project.
+- **Errno 13 "Permission denied"**: real filesystem permissions (e.g. files owned by Docker containers inside the home). Not a problem of the project.
 
-- **Errno 2 "No such file or directory"** — since 0.1.5 it should be rare. Until 0.1.4 the dominant cause was NOT the one documented here (files gone during traversal): they were dangling symlinks, which os.walk() classifies as files and open() cannot open. On trees with node_modules or cleaned pnpm stores they were hundreds of lines hiding the real errors. Now symlinks are discarded upstream. What remains is the originally hypothesized cause — files genuinely gone between traversal and reading (Trash emptied, cloud sync, browser rewriting cache) — and in that form it is expected noise.
+- **Errno 2 "No such file or directory"**: since 0.1.5 it should be rare. Until 0.1.4 the dominant cause was NOT the one documented here (files gone during traversal): they were dangling symlinks, which os.walk() classifies as files and open() cannot open. On trees with node_modules or cleaned pnpm stores they were hundreds of lines hiding the real errors. Now symlinks are discarded upstream. What remains is the originally hypothesized cause (files genuinely gone between traversal and reading: Trash emptied, cloud sync, browser rewriting cache), and in that form it is expected noise.
 
-- **Errno 6 "No such device or address"** — AF_UNIX sockets (GPG agent, MEGAsync, browser native messaging hosts). As above: discarded upstream since 0.1.5, should no longer appear.
+- **Errno 6 "No such device or address"**: AF_UNIX sockets (GPG agent, MEGAsync, browser native messaging hosts). As above: discarded upstream since 0.1.5, should no longer appear.
 
-- **"timed out"** — here too the explanation until 0.1.4 was incomplete. Not only network mount latency: the single 30s timeout covered both sending AND waiting for the verdict, and clamd can take much longer on archives or PDFs with many nested objects. Perfectly readable local files came out as "clamd session interrupted: timed out" reproducibly. Since 0.1.5 waiting has its own timeout (120s) and timeouts get a second attempt. If you still see them, check CommandReadTimeout/ReadTimeout in clamd.conf before suspecting the filesystem.
+- **"timed out"**: here too the explanation until 0.1.4 was incomplete. Not only network mount latency: the single 30s timeout covered both sending AND waiting for the verdict, and clamd can take much longer on archives or PDFs with many nested objects. Perfectly readable local files came out as "clamd session interrupted: timed out" reproducibly. Since 0.1.5 waiting has its own timeout (120s) and timeouts get a second attempt. If you still see them, check CommandReadTimeout/ReadTimeout in clamd.conf before suspecting the filesystem.
 
-- **Bursts of errors of a single type (thousands)** — almost certainly clamd dead or restarted mid-scan:
-  `journalctl -u clamav-daemon.service` over the scan interval, and `dmesg | grep -i oom` for the OOM case. The CLI's per-type summary (or the persistent log of the scheduled scan) makes this case immediately distinguishable from physiological noise.
+- **Bursts of errors of a single type (thousands)**: almost certainly clamd dead or restarted mid-scan:
+  `journalctl -u clamav-daemon.service` over the scan interval, and `dmesg | grep -i oom` for the OOM case. The CLI's per-type summary (or the persistent log of the scheduled scan) makes this case immediately distinguishable from expected noise.
 
 ## Security fixes in 0.1.20
 
@@ -324,7 +324,7 @@ From a penetration test of 0.1.19.
 
 ## Security fixes in 0.1.8
 
-- **Application data readable by other local users.** History, scheduled scan logs and CLI error logs were created with default umask permissions (directory 0755, files 0644): they list scanned file paths, signature names and infected files. On a system with 0755 home — historical default, still frequent on updated installations — they were readable by another local user. Now the data directory is 0700 (tightened at startup, so even files from previous versions become inaccessible) and files are 0600. The `--log-errors` log was the worst case, because the README suggested using it in /tmp, where another user could pre-create it to read its contents.
+- **Application data readable by other local users.** History, scheduled scan logs and CLI error logs were created with default umask permissions (directory 0755, files 0644): they list scanned file paths, signature names and infected files. On a system with 0755 home (the historical default, still frequent on updated installations) they were readable by another local user. Now the data directory is 0700 (tightened at startup, so even files from previous versions become inaccessible) and files are 0600. The `--log-errors` log was the worst case, because the README suggested using it in /tmp, where another user could pre-create it to read its contents.
 
 - **Configuration file at 0644.** `~/.config/KlamAV-Py/KlamAV-Py.conf` lists the folders monitored by Real-Time and the scan and quarantine paths, but it is written by Qt and escaped the treatment of the other data. It is brought to 0600 at startup, along with the legacy 0.1.3 config file if still present.
 
@@ -350,7 +350,7 @@ This version resolves a series of security issues found in a code audit. The ref
 
 - **Permissions of .desktop files for Dolphin integration changed from 0755 to 0644.**
 
-  **WARNING** — this change was WRONG and was reverted in 0.1.5. The reasoning (the .desktop are config files, the freedesktop spec does not want the execute bit) applies to launchers in /usr/share/applications, NOT to KIO servicemenus: since KFrameworks 5.85 these must be executable, and with 0644 Dolphin replies "You are not authorized to execute this file" and the menu entry stops working. The two destinations have opposite requirements: the launcher stays 0644, the servicemenu goes back to 0755. Left documented here because the justification looks correct read on its own and is exactly how the regression can be reintroduced.
+  **Warning:** this change was wrong and was reverted in 0.1.5. The reasoning (the .desktop are config files, the freedesktop spec does not want the execute bit) applies to launchers in /usr/share/applications, NOT to KIO servicemenus: since KFrameworks 5.85 these must be executable, and with 0644 Dolphin replies "You are not authorized to execute this file" and the menu entry stops working. The two destinations have opposite requirements: the launcher stays 0644, the servicemenu goes back to 0755. Left documented here because the justification looks correct read on its own and is exactly how the regression can be reintroduced.
 
 The fixes are covered by 9 new automated tests (refusal of symlinks and FIFOs in quarantine, verification of atomic claiming of the destination on restore, validation of the IPC payload).
 
@@ -362,7 +362,7 @@ Resolution happens once on the root, not per file: `_iter_files` (the actual tra
 
 ## What's missing vs original KlamAV (by design)
 
-- **No kernel-level on-access scanning.** Real-Time monitoring is based on QFileSystemWatcher (recursive since 0.1.5, with a few seconds of latency and a cap on the number of watched folders) — it is not a substitute for a real on-access scanner. For that ClamAV already provides clamonacc (fanotify-based): reimplementing a Dazuko equivalent makes no sense. If real on-access is needed, configure it via clamd.conf/clamav-clamonacc.service.
+- **No kernel-level on-access scanning.** Real-Time monitoring is based on QFileSystemWatcher (recursive since 0.1.5, with a few seconds of latency and a cap on the number of watched folders) and is not a substitute for a real on-access scanner. For that ClamAV already provides clamonacc (fanotify-based): reimplementing a Dazuko equivalent makes no sense. If real on-access is needed, configure it via clamd.conf/clamav-clamonacc.service.
 - **No client-side mail integration.** If mail scanning is needed, today it makes more sense server-side (milter) than client-side KMail/Evolution as klammail did.
 
 ## Development and tests
@@ -381,7 +381,7 @@ On distributions with "externally managed" Python (recent Debian/Ubuntu, PEP 668
 
 ## License
 
-KlamAV-Py is released under the GPL-3.0-or-later license (see the LICENSE file). Written from scratch: contains no code from KlamAV 0.22, of which it is only a spiritual heir of the idea.
+KlamAV-Py is released under the GPL-3.0-or-later license (see the LICENSE file). Written from scratch: it contains no code from KlamAV 0.22 and only takes up its idea.
 
 ## .deb packaging
 
@@ -421,10 +421,10 @@ The `--tag` mode is the one to use before publishing to AUR: it is the only one 
 - **Changelog:** `CHANGELOG.md` is the user-facing history, independent of the distribution, and each entry is the description of its GitHub release: in English from 0.1.21, in Italian up to 0.1.20; `debian/changelog` contains Debian package metadata; `docs/CHANGELOG-archive.md` keeps the extended detail up to 0.1.3 and the audit rounds. After `dch`, `tools/changelog-stub.sh` generates the draft of the new `CHANGELOG.md` entry from the one just written in `debian/changelog`, to be shortened by hand.
 - No automated test verifies the installation of the .deb itself (manual verification): if the project grows, a CI job with sbuild/pbuilder that rebuilds it from scratch is worth it.
 
-## Natural extensions
+## Possible extensions
 
 - **Circuit breaker on results:** if clamd dies mid-scan, every remaining file produces an "unable to open session" error (the mechanism behind an observed episode of ~10,200 errors). A counter of consecutive errors above threshold would abort the scan with a fast, readable failure instead of the flood.
-- **UI-configurable exclusions** (today only via `--exclude` CLI): caches, Trash, network mounts — would further reduce noise and speed up home-wide scans.
+- **UI-configurable exclusions** (today only via `--exclude` CLI): caches, Trash, network mounts. They would further reduce noise and speed up home-wide scans.
 - **Differentiate the QLocalServer name by sys.prefix:** on a dev machine with checkout+venv and an installed .deb side by side, installed and checkout would not contend the same single-instance.
 - **Native desktop notifications** (notify-send or direct D-Bus) besides QSystemTrayIcon.showMessage, for desktops with irregular tray support.
 - **Export of the quarantine index** in a format readable by a web/TUI frontend (e.g. to inspect quarantine from the NAS).
