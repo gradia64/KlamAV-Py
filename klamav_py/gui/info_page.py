@@ -15,6 +15,8 @@ from PySide6.QtCore import Qt, qVersion
 from PySide6.QtWidgets import QGroupBox, QLabel, QVBoxLayout, QWidget
 
 from .. import __version__
+from .muted import set_muted
+from .typography import section_style, title_style
 
 APP_TITLE = "KlamAV-Py"
 DESCRIPTION = (
@@ -45,13 +47,15 @@ def _rich(text: str) -> QLabel:
     return label
 
 
-def _plain(text: str, style: str = "") -> QLabel:
+def _plain(text: str, style: str = "", muted: bool = False) -> QLabel:
     label = QLabel(text)
     label.setTextFormat(Qt.PlainText)
     label.setWordWrap(True)
     label.setTextInteractionFlags(Qt.TextSelectableByMouse)
     if style:
         label.setStyleSheet(style)
+    if muted:
+        set_muted(label)
     return label
 
 
@@ -62,12 +66,12 @@ class InfoPage(QWidget):
         layout.setContentsMargins(30, 30, 30, 30)
         layout.setSpacing(15)
 
-        title = _plain("Info", "font-size: 22px; font-weight: bold;")
+        title = _plain("Info", title_style())
         layout.addWidget(title)
 
         program = QGroupBox("Programma")
         program_layout = QVBoxLayout(program)
-        self.name_label = _plain(f"{APP_TITLE} {__version__}", "font-size: 16px; font-weight: bold;")
+        self.name_label = _plain(f"{APP_TITLE} {__version__}", section_style())
         program_layout.addWidget(self.name_label)
         program_layout.addWidget(_plain(DESCRIPTION))
         self.license_label = _rich("Licenza: " + _link(LICENSE_URL, LICENSE))
@@ -91,12 +95,12 @@ class InfoPage(QWidget):
         components_layout = QVBoxLayout(components)
         self.components_label = _plain(
             f"Python {platform.python_version()} · Qt {qVersion()} · PySide6 {PYSIDE_VERSION}",
-            "font-size: 12px; color: palette(mid);",
+            muted=True,
         )
         components_layout.addWidget(self.components_label)
         components_layout.addWidget(_plain(
             "La versione di ClamAV e del database delle firme è nella pagina Aggiornamenti.",
-            "font-size: 12px; color: palette(mid);",
+            muted=True,
         ))
         layout.addWidget(components)
         layout.addStretch()

@@ -6,6 +6,35 @@ the description of its GitHub release. The extended detail up to 0.1.3
 and the audit rounds are in `docs/CHANGELOG-archive.md` (Italian).
 
 ---
+## Unreleased
+
+### Fixed
+- **Grey text on a grey background is readable again.** The descriptions
+  under the page titles, counters, status lines and the secondary text of
+  the Info page used the theme's "mid" colour, which is meant for borders:
+  with Breeze it is barely distinguishable from the window background
+  (contrast 1.7:1 in the light theme, 1.5:1 in the dark one). They now use
+  a colour mixed from the theme's text and background, at least 4.5:1 with
+  Breeze, Adwaita and Fusion, light and dark, and it follows a theme
+  change while the window is open.
+- **One text size in every page.** Descriptions were fixed at 14 pixels,
+  notes at 12 and some warnings at 13, while tables and buttons used the
+  desktop font: the same page mixed four sizes, and none followed the font
+  size chosen in the desktop settings. Text now uses the desktop font;
+  only titles are larger, in proportion to it. The Ultimo riscontro (last
+  seen) column of the acknowledgements is no longer cut off, and the blue
+  notes (TCP warning, update not available) use the theme's link colour,
+  readable in the dark theme too.
+
+### Added
+- **Appearance setting**: Settings has a new Aspetto (appearance) group
+  to choose the window theme: Sistema (system, the default, follows the
+  desktop theme and its changes), Chiaro (light) or Scuro (dark). Light
+  and dark use the Breeze colours, with a darker selection blue so that
+  white text on it stays readable. The choice applies when the settings
+  are saved and at every start.
+
+---
 ## 0.2.0 — 2026-11-27
 
 ### Fixed
