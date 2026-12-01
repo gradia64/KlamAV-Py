@@ -23,12 +23,13 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Callable
 
-from PySide6.QtCore import Qt, QSize, QSettings, Signal, QTimer, QFileSystemWatcher, QThread
-from PySide6.QtGui import QIcon, QColor, QAction, QFont, QPalette, QPixmap
+from PySide6.QtCore import Qt, QEvent, QSize, QSettings, Signal, QTimer, QFileSystemWatcher, QThread
+from PySide6.QtGui import QIcon, QColor, QAction, QFont, QPixmap
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
+    QButtonGroup,
     QCheckBox,
     QComboBox,
     QFileDialog,
@@ -47,6 +48,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QRadioButton,
     QScrollArea,
     QSizePolicy,
     QSpinBox,
@@ -97,6 +99,9 @@ from .freshclam_restart_worker import FreshclamRestartWorker
 from .db_info_worker import DbInfoWorker, probe_db_info
 from .ping_worker import PingWorker
 from .plain_text import PlainDialogs, plain_labels, plain_tooltip
+from .muted import muted_color, muted_rule, set_muted
+from . import appearance
+from .typography import section_style, title_style
 from .single_instance import IPC_MAX_PAYLOAD_BYTES, IPC_SEPARATOR
 from .update_check_worker import UpdateCheckWorker, UpdateInfo
 from .info_page import InfoPage
@@ -159,12 +164,9 @@ def _app_icon() -> QIcon:
 
 
 def _mid_color(widget: QWidget) -> QColor:
-    """Colore 'mid' della palette del tema, per testo decorativo.
-
-    QColor("palette(mid)") non è valido: la sintassi palette(...) vale
-    solo nei fogli di stile Qt, non nel costruttore di QColor.
-    """
-    return widget.palette().color(QPalette.Mid)
+    """Colore del testo secondario nelle liste (vedi gui/muted.py): non
+    più il Mid della palette, grigio su grigio su molti temi."""
+    return muted_color(widget.palette())
 
 
 # Worker in attesa di distruzione: vedi _retire_qthread. Deve essere un
@@ -501,7 +503,7 @@ KDE_STYLESHEET = """
         background-color: palette(mid);
     }
     QListWidget#Sidebar::item:selected {
-        background-color: palette(highlight);
+        background-color: palette(link);
         color: palette(highlightedText);
     }
 
@@ -510,7 +512,7 @@ KDE_STYLESHEET = """
         width: 1px;
     }
     QSplitter::handle:hover {
-        background-color: palette(highlight);
+        background-color: palette(link);
     }
 
     QPushButton {
@@ -532,7 +534,7 @@ KDE_STYLESHEET = """
         background-color: palette(window);
     }
     QPushButton#PrimaryButton {
-        background-color: palette(highlight);
+        background-color: palette(link);
         color: palette(highlightedText);
         border: none;
         font-weight: bold;
@@ -856,7 +858,8 @@ class ScanPage(PlainDialogs, QWidget):
         self.copy_log_button.clicked.connect(self._copy_log)
 
         self.status_label = QLabel("Pronto.")
-        self.status_label.setStyleSheet("font-size: 14px; color: palette(mid);")
+        self.status_label.setStyleSheet("")
+        set_muted(self.status_label)
         self.status_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         # FIX SFARFALLIO (BUG-004): il testo completo (con percorso file)
         # viene salvato qui e mostrato troncato nel mezzo con "…". Senza
@@ -868,7 +871,8 @@ class ScanPage(PlainDialogs, QWidget):
         self._status_max_width = 640
 
         self.counts_label = QLabel("")
-        self.counts_label.setStyleSheet("font-size: 12px; color: palette(mid);")
+        self.counts_label.setStyleSheet("")
+        set_muted(self.counts_label)
 
         self.progress = QProgressBar()
         self.progress.setRange(0, 0)
@@ -910,7 +914,7 @@ class ScanPage(PlainDialogs, QWidget):
         layout.setSpacing(15)
 
         title = QLabel("Scansione Antivirus")
-        title.setStyleSheet("font-size: 22px; font-weight: bold;")
+        title.setStyleSheet(title_style())
         layout.addWidget(title)
         layout.addSpacing(10)
 
@@ -1568,14 +1572,15 @@ class QuarantinePage(PlainDialogs, QWidget):
         layout.setSpacing(15)
 
         title = QLabel("File in Quarantena")
-        title.setStyleSheet("font-size: 22px; font-weight: bold;")
+        title.setStyleSheet(title_style())
         layout.addWidget(title)
         layout.addSpacing(10)
 
         # Caricamento in corso nel worker (recupero compreso).
         self.loading_label = QLabel("")
         self.loading_label.setWordWrap(True)
-        self.loading_label.setStyleSheet("font-size: 12px; color: palette(mid);")
+        self.loading_label.setStyleSheet("")
+        set_muted(self.loading_label)
         self.loading_label.setVisible(False)
         layout.addWidget(self.loading_label)
 
@@ -1587,7 +1592,7 @@ class QuarantinePage(PlainDialogs, QWidget):
         self.health_label.setTextFormat(Qt.PlainText)
         self.health_label.setWordWrap(True)
         self.health_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.health_label.setStyleSheet("font-size: 12px; color: #d32f2f;")
+        self.health_label.setStyleSheet("color: #d32f2f;")
         self.health_label.setVisible(False)
 
         # Esiti del recupero di operazioni interrotte (describe_recovery),
@@ -1597,7 +1602,7 @@ class QuarantinePage(PlainDialogs, QWidget):
         self.recovery_label.setTextFormat(Qt.PlainText)
         self.recovery_label.setWordWrap(True)
         self.recovery_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.recovery_label.setStyleSheet("font-size: 12px;")
+        self.recovery_label.setStyleSheet("")
         self.recovery_label.setVisible(False)
 
         layout.addWidget(self.table, 1)
@@ -1815,20 +1820,18 @@ class ReportsPage(PlainDialogs, QWidget):
         layout.setSpacing(15)
 
         title = QLabel("Segnalazioni Euristiche")
-        title.setStyleSheet("font-size: 22px; font-weight: bold;")
+        title.setStyleSheet(title_style())
         layout.addWidget(title)
 
         desc = QLabel(
-            "File rilevati ma lasciati al loro posto. Quasi sempre sono rilevamenti euristici: "
-            "ClamAV non ha trovato un malware noto, ma il file ha qualcosa di sospetto (per "
-            "esempio un'email con link che portano a un dominio diverso da quello mostrato), "
-            "e spesso è un falso allarme. Qui finisce però anche un malware riconosciuto in un "
-            "archivio di posta, che spostato romperebbe il programma di posta: la colonna Tipo "
-            "lo distingue in rosso. Dopo averli verificati puoi eliminarli, oppure registrare la "
-            "presa visione: le scansioni successive non li contano più fra gli infetti finché il "
-            f"contenuto non cambia. {SCOPE_NOTE}"
+            "File rilevati ma lasciati al loro posto. Di solito sono rilevamenti euristici: "
+            "un sospetto, spesso un falso allarme. Un malware noto (per esempio in un "
+            "archivio di posta) è segnato in rosso nella colonna Tipo. Dopo averli verificati "
+            "puoi eliminarli o registrare la presa visione, e non verranno più contati fra gli "
+            f"infetti finché il contenuto non cambia. {SCOPE_NOTE}"
         )
-        desc.setStyleSheet("font-size: 14px; color: palette(mid);")
+        desc.setStyleSheet("")
+        set_muted(desc)
         desc.setWordWrap(True)
         layout.addWidget(desc)
 
@@ -1836,11 +1839,12 @@ class ReportsPage(PlainDialogs, QWidget):
         # della notte che sparisce dopo uno spostamento in KMail sembra
         # persa.
         session = QLabel(
-            "Qui compaiono le segnalazioni di tutte le scansioni (manuali, pianificate, "
-            "Real-Time e da riga di comando) finché non le elimini, non ne registri la presa "
-            "visione o il file non c'è più. Dalla riga di comando: «klamav-py --acknowledge PERCORSO»."
+            "Arrivano da tutte le scansioni (manuali, pianificate, Real-Time e da riga di "
+            "comando) e restano finché non le gestisci o il file sparisce. "
+            "Da terminale: «klamav-py --acknowledge PERCORSO»."
         )
-        session.setStyleSheet("font-size: 12px; color: palette(mid);")
+        session.setStyleSheet("")
+        set_muted(session)
         session.setWordWrap(True)
         session.setTextInteractionFlags(Qt.TextSelectableByMouse)
         layout.addWidget(session)
@@ -1850,7 +1854,7 @@ class ReportsPage(PlainDialogs, QWidget):
         # nuove sono la conseguenza e senza spiegazione sembrano un errore.
         self.recovery_label = QLabel("")
         self.recovery_label.setWordWrap(True)
-        self.recovery_label.setStyleSheet("font-size: 12px; color: #d32f2f;")
+        self.recovery_label.setStyleSheet("color: #d32f2f;")
         self.recovery_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.recovery_label.setVisible(False)
         layout.addWidget(self.recovery_label)
@@ -1874,7 +1878,7 @@ class ReportsPage(PlainDialogs, QWidget):
         # Esito dell'ultima presa visione, con il suo ambito (SCOPE_NOTE).
         self.ack_status_label = QLabel("")
         self.ack_status_label.setWordWrap(True)
-        self.ack_status_label.setStyleSheet("font-size: 12px;")
+        self.ack_status_label.setStyleSheet("")
         self.ack_status_label.setVisible(False)
 
         self.ack_button = QPushButton("Ho verificato, non segnalare più")
@@ -1891,7 +1895,7 @@ class ReportsPage(PlainDialogs, QWidget):
         layout.addWidget(self.ack_status_label)
 
         ack_title = QLabel("Prese visione")
-        ack_title.setStyleSheet("font-size: 16px; font-weight: bold;")
+        ack_title.setStyleSheet(section_style())
         layout.addWidget(ack_title)
 
         self.ack_table = QTableWidget(0, 5)
@@ -1900,6 +1904,9 @@ class ReportsPage(PlainDialogs, QWidget):
         )
         self.ack_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self.ack_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self.ack_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        self.ack_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        self.ack_table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeToContents)
         self.ack_table.setTextElideMode(Qt.ElideMiddle)
         self.ack_table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.ack_table.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -2160,13 +2167,14 @@ class AppUpdateGroup(QGroupBox):
 
         layout = QVBoxLayout(self)
         self.version_label = QLabel(f"Versione corrente: {__version__}")
-        self.version_label.setStyleSheet("font-size: 12px; color: palette(mid);")
+        self.version_label.setStyleSheet("")
+        set_muted(self.version_label)
         layout.addWidget(self.version_label)
 
         self.update_status_label = QLabel("")
         self.update_status_label.setTextFormat(Qt.PlainText)
         self.update_status_label.setWordWrap(True)
-        self.update_status_label.setStyleSheet("font-size: 12px;")
+        self.update_status_label.setStyleSheet("")
         layout.addWidget(self.update_status_label)
 
         self.check_update_btn = QPushButton("Controlla aggiornamenti")
@@ -2200,7 +2208,8 @@ class AppUpdateGroup(QGroupBox):
         self.check_update_btn.setText("Controllo in corso…")
         self.update_status_label.setText("")
         self.update_status_label.setToolTip("")
-        self.update_status_label.setStyleSheet("font-size: 12px; color: palette(mid);")
+        self.update_status_label.setStyleSheet("")
+        set_muted(self.update_status_label)
 
         # Niente parent Qt: il rilascio passa da _retire_qthread come per
         # tutti gli altri worker, così alla distruzione della pagina Qt non
@@ -2228,7 +2237,8 @@ class AppUpdateGroup(QGroupBox):
             self.version_label.setText(
                 f"Versione corrente: {info.current_version}  →  Disponibile: {info.latest_version}"
             )
-            self.version_label.setStyleSheet("font-size: 12px; font-weight: bold; color: #d32f2f;")
+            self.version_label.setStyleSheet("font-weight: bold; color: #d32f2f;")
+            set_muted(self.version_label, False)
 
             # I dati arrivano dalla rete: escape sempre, e link cliccabile
             # solo se punta davvero alle release del repository.
@@ -2248,7 +2258,8 @@ class AppUpdateGroup(QGroupBox):
                 self.update_status_label.setText(
                     f"Nuova versione {info.latest_version}{date_suffix}."
                 )
-            self.update_status_label.setStyleSheet("font-size: 12px; color: #d32f2f;")
+            self.update_status_label.setStyleSheet("color: #d32f2f;")
+            set_muted(self.update_status_label, False)
 
             notes = info.release_notes
             notes_preview = notes[:300] + ("…" if len(notes) > 300 else "")
@@ -2268,11 +2279,13 @@ class AppUpdateGroup(QGroupBox):
                 )
         else:
             self.version_label.setText(f"Versione corrente: {info.current_version} (aggiornata)")
-            self.version_label.setStyleSheet("font-size: 12px; color: palette(mid);")
+            self.version_label.setStyleSheet("")
+            set_muted(self.version_label)
             self.update_status_label.setTextFormat(Qt.PlainText)
             self.update_status_label.setText("Hai già l'ultima versione.")
             self.update_status_label.setToolTip("")
-            self.update_status_label.setStyleSheet("font-size: 12px; color: palette(mid);")
+            self.update_status_label.setStyleSheet("")
+            set_muted(self.update_status_label)
 
     def _on_update_check_error(self, message: str) -> None:
         self._release_update_check_worker()
@@ -2281,7 +2294,8 @@ class AppUpdateGroup(QGroupBox):
         self.update_status_label.setTextFormat(Qt.PlainText)
         self.update_status_label.setText(f"Errore: {message}")
         self.update_status_label.setToolTip("")
-        self.update_status_label.setStyleSheet("font-size: 12px; color: #d32f2f;")
+        self.update_status_label.setStyleSheet("color: #d32f2f;")
+        set_muted(self.update_status_label, False)
 
 
 class UpdatePage(PlainDialogs, QWidget):
@@ -2307,7 +2321,7 @@ class UpdatePage(PlainDialogs, QWidget):
         page_layout.setSpacing(15)
 
         title = QLabel("Aggiornamenti")
-        title.setStyleSheet("font-size: 22px; font-weight: bold;")
+        title.setStyleSheet(title_style())
         page_layout.addWidget(title)
 
         # Due riquadri: la versione del programma e il database dei virus.
@@ -2324,7 +2338,8 @@ class UpdatePage(PlainDialogs, QWidget):
             "freshclam, che le scarica con i propri permessi limitati.\n"
             "Potrebbe essere richiesta la password di amministratore."
         )
-        desc.setStyleSheet("font-size: 14px; color: palette(mid);")
+        desc.setStyleSheet("")
+        set_muted(desc)
         desc.setWordWrap(True)
         layout.addWidget(desc)
 
@@ -2349,7 +2364,7 @@ class UpdatePage(PlainDialogs, QWidget):
         self.update_blocked_label = QLabel("")
         self.update_blocked_label.setTextFormat(Qt.PlainText)
         self.update_blocked_label.setWordWrap(True)
-        self.update_blocked_label.setStyleSheet("font-size: 13px; color: palette(highlight);")
+        self.update_blocked_label.setStyleSheet("color: palette(link);")
         self.update_blocked_label.setVisible(False)
         layout.addWidget(self.update_blocked_label)
 
@@ -2458,11 +2473,12 @@ class RealTimePage(PlainDialogs, QWidget):
         layout.setSpacing(15)
 
         title = QLabel("Monitor Real-Time")
-        title.setStyleSheet("font-size: 22px; font-weight: bold;")
+        title.setStyleSheet(title_style())
         layout.addWidget(title)
 
         desc = QLabel("Questa sezione mostra in tempo reale i file analizzati nelle cartelle monitorate.\nPer modificare le cartelle da monitorare, vai su Impostazioni.")
-        desc.setStyleSheet("font-size: 14px; color: palette(mid);")
+        desc.setStyleSheet("")
+        set_muted(desc)
         desc.setWordWrap(True)
         layout.addWidget(desc)
 
@@ -2471,7 +2487,7 @@ class RealTimePage(PlainDialogs, QWidget):
         self.clamd_banner.setTextFormat(Qt.PlainText)
         self.clamd_banner.setWordWrap(True)
         self.clamd_banner.setStyleSheet(
-            "font-size: 13px; font-weight: bold; color: #d32f2f;"
+            "font-weight: bold; color: #d32f2f;"
         )
         self.clamd_banner.setVisible(False)
         layout.addWidget(self.clamd_banner)
@@ -2548,11 +2564,12 @@ class HistoryPage(PlainDialogs, QWidget):
         layout.setSpacing(15)
 
         title = QLabel("Cronologia Scansioni")
-        title.setStyleSheet("font-size: 22px; font-weight: bold;")
+        title.setStyleSheet(title_style())
         layout.addWidget(title)
 
         desc = QLabel("Registro storico delle scansioni manuali e Real-Time eseguite sul sistema.")
-        desc.setStyleSheet("font-size: 14px; color: palette(mid);")
+        desc.setStyleSheet("")
+        set_muted(desc)
         desc.setWordWrap(True)
         layout.addWidget(desc)
         layout.addSpacing(10)
@@ -2685,11 +2702,12 @@ class SchedulerPage(PlainDialogs, QWidget):
         layout.setSpacing(15)
 
         title = QLabel("Pianificazione Scansioni")
-        title.setStyleSheet("font-size: 22px; font-weight: bold;")
+        title.setStyleSheet(title_style())
         layout.addWidget(title)
 
         desc = QLabel("Imposta una scansione automatica in background. L'app deve rimanere aperta (anche nella system tray) per eseguire le scansioni programmate.")
-        desc.setStyleSheet("font-size: 14px; color: palette(mid);")
+        desc.setStyleSheet("")
+        set_muted(desc)
         desc.setWordWrap(True)
         layout.addWidget(desc)
 
@@ -2698,7 +2716,7 @@ class SchedulerPage(PlainDialogs, QWidget):
         self.legacy_timer_label = QLabel("")
         self.legacy_timer_label.setTextFormat(Qt.PlainText)
         self.legacy_timer_label.setWordWrap(True)
-        self.legacy_timer_label.setStyleSheet("font-size: 13px; color: palette(highlight);")
+        self.legacy_timer_label.setStyleSheet("color: palette(link);")
         self.legacy_timer_label.setVisible(False)
         layout.addWidget(self.legacy_timer_label)
         layout.addSpacing(10)
@@ -2753,7 +2771,8 @@ class SchedulerPage(PlainDialogs, QWidget):
             "quarantena è sempre esclusa."
         )
         excl_desc.setWordWrap(True)
-        excl_desc.setStyleSheet("font-size: 12px; color: palette(mid);")
+        excl_desc.setStyleSheet("")
+        set_muted(excl_desc)
         e_layout.addWidget(excl_desc)
 
         self.excl_list = QListWidget()
@@ -2823,12 +2842,13 @@ class SchedulerPage(PlainDialogs, QWidget):
         # 28/08 con la scansione da 330k file invisibile per un'ora).
         self.execution_status_label = QLabel("")
         self.execution_status_label.setWordWrap(True)
-        self.execution_status_label.setStyleSheet("font-size: 12px; color: palette(mid);")
+        self.execution_status_label.setStyleSheet("")
+        set_muted(self.execution_status_label)
         layout.addWidget(self.execution_status_label)
 
         self.next_run_label = QLabel("")
         self.next_run_label.setWordWrap(True)
-        self.next_run_label.setStyleSheet("font-size: 12px;")
+        self.next_run_label.setStyleSheet("")
         layout.addWidget(self.next_run_label)
 
         self._load_settings()
@@ -3111,9 +3131,24 @@ class SettingsPage(PlainDialogs, QWidget):
         layout.setSpacing(15)
 
         title = QLabel("Impostazioni")
-        title.setStyleSheet("font-size: 22px; font-weight: bold;")
+        title.setStyleSheet(title_style())
         layout.addWidget(title)
         layout.addSpacing(10)
+
+        # Tema della finestra (gui/appearance.py): si applica al
+        # salvataggio, come le altre impostazioni.
+        appearance_group = QGroupBox("Aspetto")
+        appearance_layout = QHBoxLayout(appearance_group)
+        appearance_layout.addWidget(QLabel("Tema:"))
+        self.appearance_buttons = QButtonGroup(self)
+        self.appearance_radios: dict[str, QRadioButton] = {}
+        for mode in appearance.MODES:
+            radio = QRadioButton(appearance.LABELS[mode])
+            self.appearance_buttons.addButton(radio)
+            self.appearance_radios[mode] = radio
+            appearance_layout.addWidget(radio)
+        appearance_layout.addStretch()
+        layout.addWidget(appearance_group)
 
         startup_group = QGroupBox("Avvio Sistema")
         startup_layout = QVBoxLayout(startup_group)
@@ -3181,7 +3216,7 @@ class SettingsPage(PlainDialogs, QWidget):
 
         self.tcp_warning_label = QLabel("")
         self.tcp_warning_label.setWordWrap(True)
-        self.tcp_warning_label.setStyleSheet("font-size: 12px; color: palette(highlight);")
+        self.tcp_warning_label.setStyleSheet("color: palette(link);")
         general_layout.addWidget(self.tcp_warning_label)
 
         self.transport_combo.currentIndexChanged.connect(self._update_transport_rows)
@@ -3250,7 +3285,7 @@ class SettingsPage(PlainDialogs, QWidget):
         # MainWindow._update_realtime_status_label().
         self.rt_status_label = QLabel("")
         self.rt_status_label.setWordWrap(True)
-        self.rt_status_label.setStyleSheet("font-size: 12px;")
+        self.rt_status_label.setStyleSheet("")
         rt_layout.addWidget(self.rt_status_label)
 
         layout.addWidget(rt_group)
@@ -3364,7 +3399,17 @@ class SettingsPage(PlainDialogs, QWidget):
     def _remove_rt_dir(self) -> None:
         for item in self.rt_dirs_list.selectedItems(): self.rt_dirs_list.takeItem(self.rt_dirs_list.row(item))
 
+    def appearance_mode(self) -> str:
+        for mode, radio in self.appearance_radios.items():
+            if radio.isChecked():
+                return mode
+        return appearance.SYSTEM
+
+    def _set_appearance_mode(self, mode: object) -> None:
+        self.appearance_radios[appearance.normalize(mode)].setChecked(True)
+
     def _load_settings(self) -> None:
+        self._set_appearance_mode(self.settings.value(appearance.SETTINGS_KEY, appearance.SYSTEM))
         self.autostart_check.setChecked(self.settings.value("autostart_system", False, type=bool))
         self.start_in_tray_check.setChecked(self.settings.value("start_in_tray", False, type=bool))
         try:
@@ -3386,6 +3431,7 @@ class SettingsPage(PlainDialogs, QWidget):
         self.rt_dirs_list.addItems(rt_dirs)
 
     def _reset_defaults(self) -> None:
+        self._set_appearance_mode(appearance.SYSTEM)
         self.autostart_check.setChecked(False)
         self.start_in_tray_check.setChecked(False)
         self._set_endpoint_fields(ClamdEndpoint())
@@ -3469,6 +3515,7 @@ class SettingsPage(PlainDialogs, QWidget):
         self.settings.setValue("auto_quarantine", self.auto_quar_check.isChecked())
         self.settings.setValue("startup_update", self.startup_update_check.isChecked())
         self.settings.setValue("auto_check_updates", self.auto_check_updates.isChecked())
+        self.settings.setValue(appearance.SETTINGS_KEY, self.appearance_mode())
 
         rt_dirs = [self.rt_dirs_list.item(i).text() for i in range(self.rt_dirs_list.count())]
         self.settings.setValue("realtime_paths", rt_dirs)
@@ -3575,7 +3622,7 @@ class MainWindow(PlainDialogs, QMainWindow):
         self.setMinimumSize(700, 400) # Impedisce di restringere troppo la finestra
         self.setWindowIcon(_app_icon())
 
-        self.setStyleSheet(KDE_STYLESHEET)
+        self._apply_stylesheet()
 
         # NOTA: setOrganizationName/setApplicationName NON sono qui —
         # sono responsabilità di app.py (chiamati una volta sola alla
@@ -3983,6 +4030,19 @@ class MainWindow(PlainDialogs, QMainWindow):
             total += len(data)
         return b"".join(chunks), total >= _IPC_MAX_PAYLOAD_BYTES
 
+    def _apply_stylesheet(self) -> None:
+        """Foglio di stile della finestra con il colore del testo
+        secondario del tema corrente (gui/muted.py)."""
+        sheet = KDE_STYLESHEET + muted_rule(QApplication.palette())
+        if sheet != self.styleSheet():
+            self.setStyleSheet(sheet)
+
+    def changeEvent(self, event) -> None:  # noqa: N802 - API Qt
+        super().changeEvent(event)
+        # Tema cambiato (chiaro/scuro) con la finestra aperta.
+        if event.type() in (QEvent.PaletteChange, QEvent.ApplicationPaletteChange):
+            self._apply_stylesheet()
+
     def _add_sidebar_item(self, text: str, *icon_names: str) -> None:
         item = QListWidgetItem(text)
         item.setIcon(_icon(*icon_names))
@@ -4011,6 +4071,7 @@ class MainWindow(PlainDialogs, QMainWindow):
             )
 
     def _on_settings_saved(self) -> None:
+        appearance.apply_appearance(self.settings.value(appearance.SETTINGS_KEY, appearance.SYSTEM))
         endpoint = self._clamd_endpoint()
         self.scan_page.endpoint = endpoint
         self._start_ping(endpoint)
@@ -4644,7 +4705,7 @@ X-GNOME-Autostart-enabled=true
             # temi Plasma finisce grigio-su-grigio: questa label è
             # l'unico posto dove l'utente vede se il Real-Time è cieco
             # su parte dell'albero, illeggibile equivale ad assente.
-            self.settings_page.rt_status_label.setStyleSheet("font-size: 12px;")
+            self.settings_page.rt_status_label.setStyleSheet("")
         else:
             self.settings_page.rt_status_label.setText(
                 f"⚠ Real-Time parziale su {radici} {plurale} "
@@ -4654,7 +4715,7 @@ X-GNOME-Autostart-enabled=true
             # contrasto su temi scuri, il peso del carattere fa passare
             # il segnale comunque.
             self.settings_page.rt_status_label.setStyleSheet(
-                "font-size: 12px; font-weight: bold; color: #d32f2f;"
+                "font-weight: bold; color: #d32f2f;"
             )
 
     def _update_snapshot(self, dir_path: str, scan_existing: bool = False) -> None:

@@ -20,6 +20,7 @@ from .main_window import (
     MainWindow,
     _migrate_legacy_settings,
 )
+from . import appearance
 from .single_instance import encode_targets, ipc_socket_path, notify_running_instance
 
 
@@ -58,6 +59,10 @@ def main() -> int:
     # irrilevante invece di dipendere dal caso che MainWindow venga
     # costruita prima della lettura.
     _migrate_legacy_settings()
+
+    # Tema scelto nelle Impostazioni (Sistema, Chiaro, Scuro), prima di
+    # creare qualunque finestra: i widget nascono già con la palette giusta.
+    appearance.apply_appearance(QSettings(APP_NAME, APP_NAME).value(appearance.SETTINGS_KEY), app)
 
     # --- SISTEMA SINGLE INSTANCE E IPC ---
     # Socket nella runtime directory dell'utente, mai in /tmp, e verifica
