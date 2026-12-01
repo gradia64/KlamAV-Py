@@ -6,7 +6,7 @@ the description of its GitHub release. The extended detail up to 0.1.3
 and the audit rounds are in `docs/CHANGELOG-archive.md` (Italian).
 
 ---
-## Unreleased
+## 0.2.1 — 2026-12-01
 
 ### Fixed
 - **Grey text on a grey background is readable again.** The descriptions
@@ -33,6 +33,12 @@ and the audit rounds are in `docs/CHANGELOG-archive.md` (Italian).
   and dark use the Breeze colours, with a darker selection blue so that
   white text on it stays readable. The choice applies when the settings
   are saved and at every start.
+
+### Release
+- Tests: contrast of the secondary text with Breeze, Adwaita and Fusion,
+  light and dark; no pixel font sizes and no border colour for text in
+  the GUI; appearance setting saved, restored and applied. Total: 1036
+  tests.
 
 ---
 ## 0.2.0 — 2026-11-27
