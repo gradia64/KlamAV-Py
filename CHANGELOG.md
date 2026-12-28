@@ -6,6 +6,26 @@ the description of its GitHub release. The extended detail up to 0.1.3
 and the audit rounds are in `docs/CHANGELOG-archive.md` (Italian).
 
 ---
+## 0.2.2 — 2026-12-28
+
+### Fixed
+- Stopping a scan now records it as incomplete and preserves the partial counts.
+- Real-Time counts the folders it actually watches. It shows an inactive
+  status when none are watched and supports removable drives under `/run/media`.
+- Reports and history keep the original scan target. Dolphin requests during a
+  manual scan get a busy message. Changing the scheduled folder during a scan
+  no longer marks the new folder as scanned.
+- Selecting a file inside quarantine stops the entire manual scan before it
+  starts, including when the file is selected through a symbolic link.
+- Oversized files and unreadable directories now trigger a partial coverage
+  warning in the GUI. CLI exit codes are unchanged.
+- Scheduled scans check that the configured folder is still a directory.
+  If a file has replaced it, the scan stays due for a retry.
+
+### Release
+- Regression tests cover all six fixes. Total: 1055 tests.
+
+---
 ## 0.2.1 — 2026-12-01
 
 ### Fixed
