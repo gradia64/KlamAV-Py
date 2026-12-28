@@ -797,3 +797,35 @@ def test_regola_unica_dell_esito():
     assert outcome(T(scanned=3), aborted="x").label == "Non completata: x"
     assert outcome(T(scanned=3, errors=1)).label == "Completata con errori"
     assert outcome(T(scanned=3)).warn is False and outcome(T(errors=1)).warn is True
+
+
+def test_destinazione_manuale_fissata_all_avvio(page, tmp_path, monkeypatch):
+    monkeypatch.setattr(ScanWorker, "start", lambda self: None)
+    page.path_edit.setText(str(tmp_path / "A"))
+    page._start_scan()
+    page.path_edit.setText(str(tmp_path / "B"))
+    page._on_finished(mw.ScanTotals(scanned=1))
+    assert page.history.get_entries()[0]["target"] == str(tmp_path / "A")
+    assert f"Percorso: {tmp_path / 'A'}\n" in page.reports[0][1]
+
+
+def test_dolphin_occupato_avvisa_senza_sostituire_il_percorso(page, tmp_path, monkeypatch):
+    monkeypatch.setattr(ScanWorker, "start", lambda self: None)
+    monkeypatch.setattr(mw, "QTimer", SimpleNamespace(singleShot=lambda *a: None))
+    page.path_edit.setText(str(tmp_path / "A"))
+    page._start_scan()
+    page.start_external_scan(tmp_path / "B")
+    page._on_finished(mw.ScanTotals(scanned=1))
+    assert page.path_edit.text() == str(tmp_path / "A")
+    assert "in corso" in page.reports[0][1]
+
+
+def test_destinazione_programmata_cambiata_durante_scansione(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(ScanWorker, "start", lambda self: None)
+    monkeypatch.setattr(mw, "DEFAULT_LOGS_DIR", tmp_path / "logs")
+    fake, _, entries = _window(tmp_path, tmp_path / "A")
+    mw.MainWindow._run_scheduled_scan(fake)
+    fake.settings.setValue("schedule_target", str(tmp_path / "B"))
+    fake._on_bg_finished(mw.ScanTotals(scanned=42))
+    assert entries[0][0][1] == str(tmp_path / "A")
+    assert "schedule_last_run" not in fake.settings.values

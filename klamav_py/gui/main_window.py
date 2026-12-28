@@ -938,6 +938,12 @@ class ScanPage(PlainDialogs, QWidget):
         targets = [Path(t) for t in targets if t]
         if not targets:
             return
+        if getattr(self, "worker", None) is not None:
+            QMessageBox.information(
+                self, "Scansione già in corso",
+                "Una scansione è in corso. Riprova da Dolphin quando sarà terminata.",
+            )
+            return
         if len(targets) == 1:
             self._external_targets = None
             self.path_edit.setText(str(targets[0]))
@@ -947,7 +953,9 @@ class ScanPage(PlainDialogs, QWidget):
             # lista vera è _external_targets. Una modifica a mano del campo
             # la annulla, vedi _on_path_edited.
             self.path_edit.setText(f"{targets[0]} (+{len(targets) - 1} altri)")
-        QTimer.singleShot(500, self._start_scan)
+        # Acquisisci la selezione subito: una seconda richiesta IPC non
+        # deve sostituirla prima che il worker abbia letto il percorso.
+        self._start_scan()
 
     def _on_path_edited(self, _text: str) -> None:
         self._external_targets = None
@@ -994,9 +1002,6 @@ class ScanPage(PlainDialogs, QWidget):
             )
             return
 
-        # Guard anti-doppio avvio: start_external_scan rilancia questa
-        # funzione con un ritardo di 500ms e può sovrapporsi a un avvio
-        # manuale fatto dall'utente nel frattempo.
         if self.worker is not None:
             return
 
@@ -1027,6 +1032,8 @@ class ScanPage(PlainDialogs, QWidget):
             _retire_qthread(self.worker)
             self.worker = None
 
+        # La casella può già contenere la prossima destinazione al termine.
+        self._scan_target_label = self.path_edit.text() if external else str(target)
         self.worker = ScanWorker(
             endpoint=self.endpoint,
             target=target,
@@ -1417,7 +1424,7 @@ class ScanPage(PlainDialogs, QWidget):
         # BUG-001: report esplicito di fine scansione, non solo un
         # aggiornamento silenzioso della status_label.
         report_text = (
-            f"Percorso: {self.path_edit.text()}\n"
+            f"Percorso: {self._scan_target_label}\n"
             f"Durata: {duration}\n"
             f"File scansionati: {scanned}\n"
             f"File infetti: {infections}\n"
@@ -1435,7 +1442,7 @@ class ScanPage(PlainDialogs, QWidget):
 
         self.history.add_entry(
             "Manuale" if aborted is None else "Manuale (non completata)",
-            self.path_edit.text(),
+            self._scan_target_label,
             totals,
             reason=aborted,
         )
@@ -4290,6 +4297,7 @@ X-GNOME-Autostart-enabled=true
         self._bg_log_path = None
         self._bg_new_reports = 0
         self._bg_errors = 0
+        self._bg_target = target_str
         self.bg_worker = ScanWorker(
             endpoint=self._clamd_endpoint(),
             # Risolta dal worker (strict_roots): le esclusioni sono
@@ -4470,8 +4478,9 @@ X-GNOME-Autostart-enabled=true
 
         # I tentativi successivi di una scansione che non si completa non
         # riempiono la cronologia: basta la prima voce.
+        current_target = self.settings.value("schedule_target", str(Path.home()))
+        target_str = getattr(self, "_bg_target", current_target)
         if aborted is None or first_abort:
-            target_str = self.settings.value("schedule_target", str(Path.home()))
             self.history_manager.add_entry(
                 "Programmata" if aborted is None else "Programmata (non completata)",
                 target_str,
@@ -4493,7 +4502,7 @@ X-GNOME-Autostart-enabled=true
         # interrotta dalla chiusura della GUI viene recuperata al prossimo
         # avvio) e con clamd attivo: con il demone fermo la scansione
         # "finisce" subito senza aver verificato nulla, e va ritentata.
-        if aborted is None and not self.clamd_health.is_down:
+        if aborted is None and not self.clamd_health.is_down and target_str == current_target:
             self.settings.setValue("schedule_last_run", time.time())
             self.settings.sync()
         self._update_next_run_label()
