@@ -172,6 +172,8 @@ def test_stop_while_paused(qapp, tmp_path):
     worker, created = make_worker(files)
     results, paused_flag, finished = collect(worker)
 
+    reasons = []
+    worker.aborted.connect(reasons.append, Qt.DirectConnection)
     worker.start()
     assert wait_until(lambda: len(created) == 1)
     client = created[0]
@@ -191,6 +193,7 @@ def test_stop_while_paused(qapp, tmp_path):
     worker.stop()
     worker.wait(5000)
 
+    assert reasons == ["Scansione interrotta dall'utente."]
     assert bool(finished), "finished_scan non emesso dopo stop in pausa"
     assert finished[0] == (ScanTotals(scanned=2, infections=2),)
     assert len(results) == 2
@@ -255,3 +258,26 @@ def test_no_session_reset_without_pause(qapp, tmp_path):
     # Senza pause() il ramo reset non deve mai attivarsi (soglia reale:
     # 25s; il flusso completo dura millisecondi).
     assert client.reset_session_calls == 0
+
+
+@pytest.mark.parametrize("before", [True, False])
+def test_stop_non_e_completamento(qapp, tmp_path, before):
+    import weakref
+    from klamav_py.scan_totals import scan_outcome
+
+    class Client:
+        def scan_stream(self, *args, **kwargs):
+            ref().stop()
+            yield ScanResult(str(tmp_path / "a"), "OK")
+            yield ScanResult(str(tmp_path / "b"), "OK")
+
+    worker = ScanWorker(ClamdEndpoint.unix(), tmp_path, client_factory=Client)
+    ref = weakref.ref(worker)
+    events = []
+    worker.aborted.connect(events.append)
+    worker.finished_scan.connect(events.append)
+    if before:
+        worker.stop()
+    worker.run()
+    assert events == ["Scansione interrotta dall'utente.", ScanTotals(scanned=0 if before else 1)]
+    assert scan_outcome(events[1], events[0]).warn

@@ -390,6 +390,8 @@ class ScanWorker(QThread):
                     if callable(reset_session):
                         reset_session()
                 if self._stop_requested:
+                    # Conserva i conteggi parziali, ma segnala prima il motivo al referto.
+                    self.aborted.emit("Scansione interrotta dall'utente.")
                     break
                 try:
                     result = next(iterator)
