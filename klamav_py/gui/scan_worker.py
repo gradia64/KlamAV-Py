@@ -108,9 +108,11 @@ class ScanWorker(QThread):
         policy: Optional[QuarantinePolicy] = None,
         acknowledgements: Optional[AckRegistry] = None,
         parent=None,
+        *, realtime: bool = False,
     ) -> None:
         super().__init__(parent)
         self.endpoint = endpoint
+        self.realtime = realtime
         # Una o più destinazioni (selezione multipla da Dolphin): una sola
         # scansione, contatori e report unici.
         self.targets = list(target) if isinstance(target, (list, tuple)) else [target]
@@ -203,9 +205,9 @@ class ScanWorker(QThread):
         stat() su un mount di rete irraggiungibile bloccherebbero il
         thread della GUI.
 
-        Esclusioni e quarantena solo per le radici che sono directory: un
-        file viene scansionato comunque (_iter_files non applica le
-        esclusioni ai file).
+        Le esclusioni della traversata valgono solo per le directory.
+        La quarantena invece va controllata anche sui file espliciti:
+        inside_quarantine ne scarterebbe il risultato.
 
         Ogni destinazione passa prima da root_problem, con o senza
         strict_roots: inesistente (anche un file del Real-Time sparito fra
@@ -239,6 +241,13 @@ class ScanWorker(QThread):
             self.targets = resolved
             self.target = resolved[0]
         dirs = [p for p in resolved if p.is_dir()]
+        if quarantine_root is not None:
+            # Un evento del watcher su un file appena isolato resta silenzioso.
+            checked = dirs if self.realtime else resolved
+            destinations = {f"destinazione n. {i}": p for i, p in enumerate(checked, 1)}
+            problem = root_inside(quarantine_root, destinations)
+            if problem:
+                return f"Cartella di quarantena: {problem}"
         # Etichette per i messaggi: il percorso è già nel testo della regola.
         if len(dirs) == 1:
             roots = {"cartella da scansionare": dirs[0]}
@@ -246,10 +255,6 @@ class ScanWorker(QThread):
             roots = {f"cartella da scansionare n. {i}": p for i, p in enumerate(dirs, 1)}
         if not roots:
             return None
-        if quarantine_root is not None:
-            problem = root_inside(quarantine_root, roots)
-            if problem:
-                return f"Cartella di quarantena: {problem}"
         for raw in self.exclude_dirs:
             decision = decide_exclusion(str(raw), roots=roots)
             if not decision.usable:

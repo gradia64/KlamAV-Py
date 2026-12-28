@@ -829,3 +829,27 @@ def test_destinazione_programmata_cambiata_durante_scansione(app, tmp_path, monk
     fake._on_bg_finished(mw.ScanTotals(scanned=42))
     assert entries[0][0][1] == str(tmp_path / "A")
     assert "schedule_last_run" not in fake.settings.values
+
+
+@pytest.mark.parametrize("selection", ["file", "link", "multiple"])
+def test_file_in_quarantena_blocca_intera_selezione(page, tmp_path, monkeypatch, selection):
+    q = page.quarantine_dir
+    q.mkdir()
+    item = q / "isolato"
+    item.touch()
+    other = tmp_path / "altro"
+    other.touch()
+    link = tmp_path / "collegamento"
+    link.symlink_to(item)
+    seen = []
+
+    def scan(target, **kwargs):
+        seen.append(target)
+        yield ScanResult(str(target), "OK")
+
+    monkeypatch.setattr(mw.ClamdEndpoint, "new_client", lambda self: SimpleNamespace(
+        scan_stream=scan))
+    targets = {"file": [item], "link": [link], "multiple": [other, item]}
+    page.start_external_scan(targets[selection])
+    assert not seen
+    _assert_not_completed(page, "Cartella di quarantena")

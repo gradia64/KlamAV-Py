@@ -156,7 +156,7 @@ def test_file_nella_quarantena_non_e_un_errore(tmp_path):
     (tmp_path / "q").mkdir()
     f = tmp_path / "q" / "abc"
     f.write_text("x")
-    got = _run_capture(target=f, quarantine_dir=tmp_path / "q")
+    got = _run_capture(realtime=True, target=f, quarantine_dir=tmp_path / "q")
     assert got["aborted"] == [] and len(Client.visti) == 1
 
 

@@ -4890,6 +4890,7 @@ X-GNOME-Autostart-enabled=true
         self.realtime_page.add_log_entry(Path(file_path).name, False)
 
         self.realtime_worker = ScanWorker(
+            realtime=True,
             endpoint=self._clamd_endpoint(),
             target=Path(file_path),
             quarantine_dir=Path(self.settings.value("quarantine_dir", str(DEFAULT_QUARANTINE_DIR))),
