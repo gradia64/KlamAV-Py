@@ -191,13 +191,31 @@ def test_strict_cartella_mancante(tmp_path):
     assert Client.visti == [] and "non esiste" in got["aborted"][0]
 
 
-def test_strict_file_regolare_scansionato(tmp_path):
-    # strict_roots controlla solo «percorso assoluto»: il resto è la regola
-    # unica della radice, per cui un file regolare è una radice valida (la
-    # pianificazione interna ne salva comunque solo cartelle).
+def test_manuale_accetta_ancora_un_file_regolare(tmp_path):
     (tmp_path / "f").write_text("x")
-    got = _run_capture(target=tmp_path / "f", strict_roots=True)
+    got = _run_capture(target=tmp_path / "f")
     assert got["aborted"] == [] and len(Client.visti) == 1
+
+
+def test_strict_cartella_sostituita_da_file(tmp_path):
+    target = tmp_path / "cartella"
+    target.mkdir()
+    target.rmdir()
+    target.write_text("x")
+    got = _run_capture(target=target, strict_roots=True)
+    assert Client.visti == []
+    assert "non è più una directory" in got["aborted"][0]
+    assert got["finished"] == [(ScanTotals(),)]
+
+
+def test_strict_cartella_sostituita_da_link_a_file(tmp_path):
+    item = tmp_path / "file"
+    item.touch()
+    target = tmp_path / "cartella"
+    target.symlink_to(item)
+    got = _run_capture(target=target, strict_roots=True)
+    assert Client.visti == []
+    assert "non è più una directory" in got["aborted"][0]
 
 
 def test_strict_fifo_messaggio_della_sonda(tmp_path):

@@ -214,9 +214,8 @@ class ScanWorker(QThread):
         accodamento ed esecuzione), symlink rotto, né directory né file
         regolare, directory illeggibile. os.walk non percorrerebbe una
         radice del genere e la scansione finirebbe pulita a zero file (vedi
-        clamd_client.UnreadableRoot). strict_roots aggiunge solo il
-        controllo «percorso assoluto»: la cartella della pianificazione
-        interna è già una directory per la validazione al salvataggio.
+        clamd_client.UnreadableRoot). Per la pianificazione il percorso
+        assoluto deve ancora identificare una directory a ogni esecuzione.
         """
         chosen = [Path(t).expanduser() for t in self.targets]
         if self.strict_roots:
@@ -237,6 +236,9 @@ class ScanWorker(QThread):
                 return f"Il percorso da scansionare {problem}"
         resolved = [path.resolve() for path in chosen]
         if self.strict_roots:
+            for original, path in zip(chosen, resolved):
+                if not path.is_dir():
+                    return f"La cartella programmata «{original}» non è più una directory."
             # Da qui la traversata usa la forma risolta (effetto voluto).
             self.targets = resolved
             self.target = resolved[0]
