@@ -4586,7 +4586,11 @@ X-GNOME-Autostart-enabled=true
         seen: set[str] = set()
 
         for root in roots:
-            if any(root.startswith(p) for p in cls._PSEUDO_FS_PREFIXES):
+            # Confronto per componenti: /devdata non è /dev. I supporti
+            # rimovibili sotto /run/media sono radici valide.
+            path = Path(os.path.normpath(root))
+            if (not path.is_relative_to("/run/media")
+                    and any(path.is_relative_to(p) for p in cls._PSEUDO_FS_PREFIXES)):
                 continue
             if root not in seen:
                 seen.add(root)
@@ -4640,9 +4644,8 @@ X-GNOME-Autostart-enabled=true
         watched = set(self.fs_watcher.directories())
         missing = [p for p in self._realtime_configured_paths if p not in watched]
         if not missing:
-            if self._realtime_watch_failures:
-                self._realtime_watch_failures = []
-                self._update_realtime_status_label()
+            self._realtime_watch_failures = []
+            self._update_realtime_status_label()
             return
 
         failed = self.fs_watcher.addPaths(missing)
@@ -4667,23 +4670,21 @@ X-GNOME-Autostart-enabled=true
             self.settings_page.rt_status_label.setText("")
             return
 
-        total = len(self._realtime_configured_paths)
-        active = total - len(self._realtime_watch_failures)
+        expected = set(self._realtime_configured_paths) | set(self._realtime_roots)
+        watched = set(self.fs_watcher.directories())
+        missing = sorted(expected - watched)
+        total = len(expected)
+        active = total - len(missing)
         plurale = "cartella" if radici == 1 else "cartelle"
 
         problemi = []
-        if self._realtime_watch_failures:
-            # Solo i primi nomi: con l'espansione ricorsiva la lista dei
-            # falliti può contenere centinaia di percorsi e renderebbe
-            # la label illeggibile.
-            campione = ", ".join(self._realtime_watch_failures[:3])
-            if len(self._realtime_watch_failures) > 3:
-                campione += f", e altre {len(self._realtime_watch_failures) - 3}"
-            problemi.append(
-                f"{len(self._realtime_watch_failures)} sottocartelle non monitorate "
-                f"({campione}) — probabile limite di sistema "
-                f"(fs.inotify.max_user_watches/max_user_instances)"
-            )
+        if missing:
+            sample = ", ".join(missing[:3])
+            if len(missing) > 3:
+                sample += f", e altre {len(missing) - 3}"
+            problemi.append(f"Cartelle non monitorate: {sample}")
+            if self._realtime_watch_failures:
+                problemi.append("Verifica permessi e limiti di sistema (fs.inotify.max_user_watches)")
         if self._realtime_dropped:
             problemi.append(
                 f"{self._realtime_dropped} file modificati in questa sessione NON verificati "
@@ -4698,7 +4699,7 @@ X-GNOME-Autostart-enabled=true
         if not problemi:
             self.settings_page.rt_status_label.setText(
                 f"Real-Time attivo su {radici} {plurale} "
-                f"({active} sottocartelle incluse, ricorsivo)."
+                f"({active} directory sorvegliate in totale, ricorsivo)."
             )
             # Niente color: eredita il colore di testo del tema.
             # palette(mid) è pensato per elementi decorativi e su molti
@@ -4707,9 +4708,10 @@ X-GNOME-Autostart-enabled=true
             # su parte dell'albero, illeggibile equivale ad assente.
             self.settings_page.rt_status_label.setStyleSheet("")
         else:
+            stato = "parziale" if active else "non attivo"
             self.settings_page.rt_status_label.setText(
-                f"⚠ Real-Time parziale su {radici} {plurale} "
-                f"({active}/{total} sottocartelle attive). " + " | ".join(problemi)
+                f"⚠ Real-Time {stato} su {radici} {plurale} "
+                f"({active}/{total} directory attive). " + " | ".join(problemi)
             )
             # Grassetto oltre al colore: il rosso hardcoded ha poco
             # contrasto su temi scuri, il peso del carattere fa passare
@@ -4790,9 +4792,14 @@ X-GNOME-Autostart-enabled=true
                     # ricorsiva), i file dentro non hanno generato un
                     # evento proprio e verrebbero altrimenti persi.
                     self._update_snapshot(d, scan_existing=True)
+            self._realtime_configured_paths = list(dict.fromkeys(self._realtime_configured_paths + list(failed)))
+            self._realtime_watch_failures = sorted(set(self._realtime_watch_failures).union(failed))
             if len(to_add) > capienza:
                 self._realtime_watch_truncated = True
-                self._update_realtime_status_label()
+            self._update_realtime_status_label()
+        elif to_add:
+            self._realtime_watch_truncated = True
+            self._update_realtime_status_label()
 
     def _schedule_realtime_scan(self, file_path: str) -> None:
         # Una nuova modifica sposta in avanti la scadenza: il file si
