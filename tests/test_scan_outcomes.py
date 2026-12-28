@@ -853,3 +853,27 @@ def test_file_in_quarantena_blocca_intera_selezione(page, tmp_path, monkeypatch,
     page.start_external_scan(targets[selection])
     assert not seen
     _assert_not_completed(page, "Cartella di quarantena")
+
+
+@pytest.mark.parametrize("large, unreadable", [(1, 0), (0, 1), (2, 1)])
+def test_copertura_parziale_avvisa_senza_contare_errori(page, monkeypatch, large, unreadable):
+    monkeypatch.setattr(ScanWorker, "start", lambda self: None)
+    page._start_scan()
+    totals = mw.ScanTotals(scanned=large, too_large=large, unreadable_dirs=unreadable)
+    page._on_finished(totals)
+    outcome = mw.scan_outcome(totals)
+    assert outcome.warn and outcome.icon == "dialog-warning"
+    assert "copertura parziale" in page.reports[0][1]
+    assert "copertura parziale" in page._status_full_text
+    assert page.history.get_entries()[0]["errors"] == 0
+
+
+def test_copertura_parziale_nella_notifica_programmata(app, tmp_path, monkeypatch):
+    monkeypatch.setattr(mw, "DEFAULT_LOGS_DIR", tmp_path / "logs")
+    fake, _, _ = _window(tmp_path, tmp_path / "A")
+    shown = []
+    fake.tray_icon.showMessage = lambda *a: shown.append(a)
+    monkeypatch.setattr(mw, "_icon", lambda icon: icon)
+    fake._on_bg_finished(mw.ScanTotals(scanned=1, too_large=1))
+    assert "copertura parziale" in shown[-1][1]
+    assert shown[-1][2] == "dialog-warning"

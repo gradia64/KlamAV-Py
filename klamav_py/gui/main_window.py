@@ -1386,7 +1386,8 @@ class ScanPage(PlainDialogs, QWidget):
         if aborted is not None:
             status_text = f"Scansione non completata: {aborted}"
         else:
-            status_text = f"Completato: {scanned} file scansionati, {infections} infetti, {errors} errori."
+            prefix = "Completata con copertura parziale" if totals.partial_coverage else "Completato"
+            status_text = f"{prefix}: {scanned} file scansionati, {infections} infetti, {errors} errori."
             if too_large:
                 status_text += f" {too_large} non verificati (troppo grandi)."
             if totals.unreadable_dirs:
@@ -4426,7 +4427,8 @@ X-GNOME-Autostart-enabled=true
         first_abort = aborted is not None and not self._schedule_aborted_noted
         if aborted is None:
             self._schedule_aborted_noted = False
-            status = f"Scansione automatica completata: {infections} infetti trovati, {errors} errori."
+            coverage = " con copertura parziale" if totals.partial_coverage else ""
+            status = f"Scansione automatica completata{coverage}: {infections} infetti trovati, {errors} errori."
             if too_large:
                 status += f" {too_large} file non verificati (troppo grandi)."
             if totals.unreadable_dirs:

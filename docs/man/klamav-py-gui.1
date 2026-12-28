@@ -113,6 +113,10 @@ The notifications of the manual and of the internal scheduled scan, and
 the manual scan report, show a warning icon for every outcome other than
 a clean scan: errors, I/O faults or a scan not completed (infections keep
 their own icon).
+Oversized files or unreadable directories also trigger a partial coverage
+warning when there are no detections or errors.
+Stopping a scan with Interrompi preserves partial counts and records
+the scan as incomplete.
 Problems reported during a scan without a file error (for example an
 invalid register of acknowledged detections) count as errors for the
 outcome of both: \(lqCompletata con errori\(rq, with the number of

@@ -34,6 +34,11 @@ class ScanTotals:
     # non è stata controllata (io_fault_note).
     io_faults: int = 0
 
+    @property
+    def partial_coverage(self) -> bool:
+        """Elementi non verificati, conteggiati separatamente dagli errori."""
+        return self.too_large > 0 or self.unreadable_dirs > 0
+
     def as_entry(self) -> dict:
         return asdict(self)
 
@@ -93,7 +98,7 @@ def scan_outcome(totals: ScanTotals, aborted: str | None = None,
     stato controllato tutto. Poi infetti → virus; errori, guasti di I/O
     (sottoinsieme degli errori) o altri problemi della scansione
     (`problems`, per esempio il registro delle prese visione) → avviso;
-    altrimenti spunta. Real-Time non la usa: le sue notifiche riguardano un
+    copertura parziale → avviso; altrimenti spunta. Real-Time non la usa: le sue notifiche riguardano un
     file solo.
     """
     if aborted is not None:
@@ -102,4 +107,6 @@ def scan_outcome(totals: ScanTotals, aborted: str | None = None,
         return ScanOutcome("Infezioni rilevate", ICON_INFECTED)
     if totals.errors > 0 or totals.io_faults > 0 or problems > 0:
         return ScanOutcome("Completata con errori", ICON_WARNING)
+    if totals.partial_coverage:
+        return ScanOutcome("Completata con copertura parziale", ICON_WARNING)
     return ScanOutcome("Completata senza problemi", ICON_CLEAN)
