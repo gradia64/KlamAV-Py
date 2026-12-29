@@ -555,3 +555,37 @@ def test_comandi_esclusioni_durante_verifica(env, monkeypatch, errore):
     assert all(button.isEnabled() for button in page.exclusion_buttons)
     assert page.validation_label.isHidden()
     assert page.excl_list.count() == (1 if errore else 2)
+
+
+@pytest.mark.parametrize("operation", ["save", "put"])
+def test_annulla_attesa_e_ignora_risposta_tardiva(env, monkeypatch, operation):
+    page = _page(env)
+    jobs = []
+    monkeypatch.setattr(mw, "run_off_gui_thread", lambda fn, cb: jobs.append((fn, cb)))
+    saved = []
+    page.schedule_saved.connect(lambda: saved.append(True))
+
+    def start():
+        if operation == "put":
+            page._put_exclusion(str(env.home / "cache"))
+        else:
+            page._save_schedule()
+
+    start()
+    assert hasattr(page, "cancel_validation_btn")
+    assert not page.validation_label.isHidden()
+    page.validation_timer.timeout.emit()
+    assert "attesa" in page.validation_label.text().lower()
+    page.cancel_validation_btn.click()
+    assert page.save_btn.isEnabled() and page.validation_label.isHidden()
+    assert not page.validation_timer.isActive()
+    start()
+    fn, cb = jobs.pop(0)
+    cb(fn())
+    assert not saved and not page.excluded_dirs()
+    assert not page.save_btn.isEnabled()
+    fn, cb = jobs.pop()
+    cb(fn())
+    assert page.save_btn.isEnabled() and page.cancel_validation_btn.isHidden()
+    assert bool(saved) == (operation == "save")
+    assert bool(page.excluded_dirs()) == (operation == "put")

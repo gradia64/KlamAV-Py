@@ -2847,7 +2847,16 @@ class SchedulerPage(PlainDialogs, QWidget):
 
         self.validation_label = QLabel()
         self.validation_label.hide()
+        self.validation_label.setWordWrap(True)
         buttons_row.addWidget(self.validation_label)
+        self.cancel_validation_btn = QPushButton("Annulla attesa")
+        self.cancel_validation_btn.hide()
+        self.cancel_validation_btn.clicked.connect(self._cancel_validation)
+        buttons_row.addWidget(self.cancel_validation_btn)
+        self.validation_timer = QTimer(self)
+        self.validation_timer.setSingleShot(True)
+        self.validation_timer.timeout.connect(self._slow_validation)
+        self._validation_generation = 0
         self.save_btn = QPushButton("Salva Pianificazione")
         self.save_btn.setObjectName("PrimaryButton")
         self.save_btn.setFixedHeight(36)
@@ -2958,6 +2967,38 @@ class SchedulerPage(PlainDialogs, QWidget):
         self.excl_edit_btn.setEnabled(selected)
         self.excl_remove_btn.setEnabled(selected)
 
+    def _validate_async(self, message, check, done):
+        self._validation_generation += 1
+        generation = self._validation_generation
+        self._update_exclusion_buttons()
+        self.validation_label.setText(message)
+        self.validation_label.show()
+        self.cancel_validation_btn.show()
+        self.validation_timer.start(5000)
+
+        def deliver(result):
+            if generation != self._validation_generation:
+                return
+            self._hide_validation()
+            done(result)
+
+        run_off_gui_thread(check, deliver)
+
+    def _slow_validation(self):
+        self.validation_label.setText("In attesa del filesystem. Puoi annullare la verifica.")
+
+    def _hide_validation(self):
+        self.validation_timer.stop()
+        self.validation_label.hide()
+        self.cancel_validation_btn.hide()
+
+    def _cancel_validation(self):
+        # Una lettura bloccata nel kernel può tornare dopo un altro salvataggio.
+        self._validation_generation += 1
+        self._hide_validation()
+        self._put_running = self._save_running = False
+        self._update_exclusion_buttons()
+
     def _put_exclusion(self, raw: str, replace: QListWidgetItem | None = None) -> None:
         """Aggiunge (o sostituisce) una voce se la regola la accetta. Gli
         errori bloccano; gli avvisi restano visibili sulla voce. L'esito
@@ -2965,11 +3006,9 @@ class SchedulerPage(PlainDialogs, QWidget):
         if self._put_running or self._save_running:
             return
         self._put_running = True
-        self._update_exclusion_buttons()
-        self.validation_label.setText("Verifica della cartella in corso…")
-        self.validation_label.show()
         roots = self._exclusion_roots()
-        run_off_gui_thread(
+        self._validate_async(
+            "Verifica della cartella in corso…",
             lambda: decide_exclusion(raw, roots=roots),
             lambda decision: self._put_done(decision, replace),
         )
@@ -2977,7 +3016,6 @@ class SchedulerPage(PlainDialogs, QWidget):
     def _put_done(self, decision, replace: QListWidgetItem | None) -> None:
         self._put_running = False
         self._update_exclusion_buttons()
-        self.validation_label.hide()
         title = "Cartelle escluse"
         if isinstance(decision, Exception):
             QMessageBox.warning(self, title, f"Impossibile verificare la cartella: {decision}")
@@ -3066,7 +3104,6 @@ class SchedulerPage(PlainDialogs, QWidget):
         if self._save_running or self._put_running:
             return
         self._save_running = True
-        self._update_exclusion_buttons()
         form = _ScheduleForm(
             enabled=self.enable_check.isChecked(),
             interval=self.interval_spin.value(),
@@ -3076,7 +3113,8 @@ class SchedulerPage(PlainDialogs, QWidget):
         raws = self.excluded_dirs()
         roots = schedule_roots(form.target)
         quarantine_raw = self.settings.value("quarantine_dir", str(DEFAULT_QUARANTINE_DIR))
-        run_off_gui_thread(
+        self._validate_async(
+            "Verifica della pianificazione in corso…",
             lambda: validate_schedule(raws, roots, form.target, quarantine_raw, form.enabled),
             lambda result: self._save_validated(result, form),
         )
