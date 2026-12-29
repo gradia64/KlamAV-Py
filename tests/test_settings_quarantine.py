@@ -233,3 +233,38 @@ def test_cartella_pianificata_fuori_dalla_quarantena_salvata(env):
     page.target_edit.setText(str(env.tmp / "dati"))
     page._save_schedule()
     assert QSettings(mw.APP_NAME, mw.APP_NAME).value("schedule_target") == str(env.tmp / "dati")
+
+
+def test_salvataggio_in_due_fasi_con_valori_al_clic(env, monkeypatch):
+    env.dialogs()
+    page = _settings_page("~/Nuova")
+    jobs = []
+    monkeypatch.setattr(mw, "run_off_gui_thread", lambda fn, cb: jobs.append((fn, cb)))
+    page.auto_quar_check.setChecked(True)
+    page._save_settings()
+    page._save_settings()
+    assert len(jobs) == 1 and not page.save_btn.isEnabled()
+    page.auto_quar_check.setChecked(False)
+    page.quar_edit.setText("~/Altra")
+    fn, cb = jobs.pop()
+    cb(fn())
+    assert _saved() is None and not (env.home / "Nuova").exists()
+    fn, cb = jobs.pop()
+    cb(fn())
+    assert page.save_btn.isEnabled()
+    assert _saved() == str(env.home / "Nuova")
+    assert page.settings.value("auto_quarantine", type=bool)
+
+
+def test_preparazione_fallita_riabilita_salvataggio(env, monkeypatch):
+    dialogs = env.dialogs()
+    page = _settings_page("~/Nuova")
+    jobs = []
+    monkeypatch.setattr(mw, "run_off_gui_thread", lambda fn, cb: jobs.append((fn, cb)))
+    page._save_settings()
+    assert jobs
+    fn, cb = jobs.pop()
+    cb(fn())
+    jobs.pop()[1](PermissionError("negato"))
+    assert _saved() is None and page.save_btn.isEnabled()
+    assert dialogs.kinds() == ["warning"]

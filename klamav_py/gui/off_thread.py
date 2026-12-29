@@ -9,8 +9,8 @@ daemon e il risultato torna nel thread della GUI con un segnale queued.
 Thread daemon e non QThread: un controllo bloccato per sempre non deve
 impedire l'uscita dell'applicazione, né far scattare "QThread: Destroyed
 while thread is still running" alla chiusura (vedi _retire_qthread in
-main_window). Il lavoro è solo lettura, interromperlo non lascia nulla a
-metà.
+main_window). Usare solo per letture o operazioni idempotenti come la
+preparazione di una directory, mai per una transazione.
 
 Chi chiama deve tollerare risultati tardivi o superati: la callback
 arriva quando arriva, e può trovare lo stato della pagina cambiato.

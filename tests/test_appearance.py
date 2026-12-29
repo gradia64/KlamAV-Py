@@ -94,7 +94,8 @@ def test_gruppo_aspetto_nelle_impostazioni(env):
     assert page.appearance_mode() == "system"
 
 
-def test_salvataggio_e_ripristino(env):
+def test_salvataggio_e_ripristino(env, monkeypatch):
+    monkeypatch.setattr(mw, "run_off_gui_thread", lambda fn, cb: cb(fn()))
     page = mw.SettingsPage()
     page.appearance_radios["dark"].setChecked(True)
     page._save_settings()

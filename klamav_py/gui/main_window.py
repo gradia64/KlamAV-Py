@@ -3454,81 +3454,95 @@ class SettingsPage(PlainDialogs, QWidget):
             self, title, text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No
         ) == QMessageBox.Yes
 
-    def _prepare_quarantine_dir(self) -> Path | None:
-        """
-        Valida la directory di quarantena e la prepara (0700). Ritorna il
-        percorso risolto da salvare, o None se il salvataggio va annullato.
-
-        Ordine voluto: validazione, conferme, directory; QSettings solo
-        dopo, nel chiamante.
-        """
-        title = "Cartella quarantena"
-        # Anche la cartella della pianificazione interna: una quarantena che
-        # la contiene la escluderebbe per intero dalla scansione programmata.
-        decision = decide_quarantine_dir(
-            self.quar_edit.text(),
-            roots=schedule_roots(self.settings.value("schedule_target", str(Path.home()))),
-        )
-        problem = decision.error or decision.volatile
-        if problem:
-            QMessageBox.warning(self, title, problem)
-            return None
-        path = decision.path
-
-        for warning in decision.warnings:
-            if not self._confirm(title, f"{warning}\n\nUsarla comunque?"):
-                return None
-        if decision.loose_mode is not None and not self._confirm(
-            title,
-            f"«{path}» ha permessi {decision.loose_mode:o}: come cartella di "
-            "quarantena diventerà accessibile solo a te (700). Continuare?",
-        ):
-            return None
-
-        old = Path(self.settings.value("quarantine_dir", str(DEFAULT_QUARANTINE_DIR))).expanduser()
-        if path != old.resolve():
-            count = _quarantine_count(old)
-            if count and not self._confirm(
-                title,
-                f"La quarantena attuale in «{old}» contiene {count} file. Restano "
-                "lì, ma KlamAV-Py non li mostrerà più finché non torni a quella "
-                "cartella. Continuare?",
-            ):
-                return None
-
-        try:
-            ensure_private_dir(path)
-        except OSError as exc:  # PermissionError da mkdir, PrivateFileError
-            QMessageBox.warning(self, title, f"Impossibile preparare «{path}»:\n{exc}")
-            return None
-
-        self.quar_edit.setText(str(path))
-        return path
-
     def _save_settings(self) -> None:
+        if not self.save_btn.isEnabled():
+            return
         self.save_notes = []
         try:
             endpoint = self._endpoint_from_form()
         except ValueError as exc:
             QMessageBox.warning(self, "Connessione a clamd", f"Impostazione non valida: {exc}")
             return
-        quarantine_dir = self._prepare_quarantine_dir()
-        if quarantine_dir is None:
-            return
+        raw = self.quar_edit.text()
+        target = self.settings.value("schedule_target", str(Path.home()))
+        previous = self.settings.value("quarantine_dir", str(DEFAULT_QUARANTINE_DIR))
+        values = {
+            "autostart_system": self.autostart_check.isChecked(),
+            "start_in_tray": self.start_in_tray_check.isChecked(),
+            "auto_quarantine": self.auto_quar_check.isChecked(),
+            "startup_update": self.startup_update_check.isChecked(),
+            "auto_check_updates": self.auto_check_updates.isChecked(),
+            appearance.SETTINGS_KEY: self.appearance_mode(),
+            "realtime_paths": [self.rt_dirs_list.item(i).text()
+                               for i in range(self.rt_dirs_list.count())],
+        }
+        self.save_btn.setEnabled(False)
+        title = "Cartella quarantena"
 
-        self.settings.setValue("autostart_system", self.autostart_check.isChecked())
-        self.settings.setValue("start_in_tray", self.start_in_tray_check.isChecked())
+        def check():
+            decision = decide_quarantine_dir(raw, roots=schedule_roots(target))
+            old = Path(previous).expanduser()
+            count = 0
+            if not (decision.error or decision.volatile) and decision.path != old.resolve():
+                count = _quarantine_count(old)
+            return decision, old, count
+
+        def checked(result):
+            if isinstance(result, Exception):
+                self.save_btn.setEnabled(True)
+                QMessageBox.warning(self, title, f"Verifica fallita: {result}")
+                return
+            decision, old, count = result
+            if not self._confirm_quarantine(decision, old, count):
+                self.save_btn.setEnabled(True)
+                return
+            path = decision.path
+            run_off_gui_thread(lambda: ensure_private_dir(path),
+                               lambda error: prepared(path, error))
+
+        def prepared(path, result):
+            self.save_btn.setEnabled(True)
+            if isinstance(result, Exception):
+                QMessageBox.warning(self, title, f"Impossibile preparare «{path}»: {result}")
+                return
+            if self.quar_edit.text() == raw:
+                self.quar_edit.setText(str(path))
+            values["quarantine_dir"] = str(path)
+            self._store_settings(endpoint, values)
+
+        run_off_gui_thread(check, checked)
+
+    def _confirm_quarantine(self, decision, old, count) -> bool:
+        title = "Cartella quarantena"
+        problem = decision.error or decision.volatile
+        if problem:
+            QMessageBox.warning(self, title, problem)
+            return False
+        path = decision.path
+
+        for warning in decision.warnings:
+            if not self._confirm(title, f"{warning}\n\nUsarla comunque?"):
+                return False
+        if decision.loose_mode is not None and not self._confirm(
+            title,
+            f"«{path}» ha permessi {decision.loose_mode:o}: come cartella di "
+            "quarantena diventerà accessibile solo a te (700). Continuare?",
+        ):
+            return False
+
+        if count and not self._confirm(
+            title,
+            f"La quarantena attuale in «{old}» contiene {count} file. Restano "
+            "lì, ma KlamAV-Py non li mostrerà più finché non torni a quella "
+            "cartella. Continuare?",
+        ):
+            return False
+        return True
+
+    def _store_settings(self, endpoint, values):
         save_endpoint(self.settings, endpoint)
-        self.settings.setValue("quarantine_dir", str(quarantine_dir))
-        self.settings.setValue("auto_quarantine", self.auto_quar_check.isChecked())
-        self.settings.setValue("startup_update", self.startup_update_check.isChecked())
-        self.settings.setValue("auto_check_updates", self.auto_check_updates.isChecked())
-        self.settings.setValue(appearance.SETTINGS_KEY, self.appearance_mode())
-
-        rt_dirs = [self.rt_dirs_list.item(i).text() for i in range(self.rt_dirs_list.count())]
-        self.settings.setValue("realtime_paths", rt_dirs)
-
-
+        for key, value in values.items():
+            self.settings.setValue(key, value)
         self.settings_saved.emit()
 
         main_window = self.window()
