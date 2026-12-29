@@ -2832,7 +2832,8 @@ class SchedulerPage(PlainDialogs, QWidget):
         self.excl_remove_btn = QPushButton("Rimuovi")
         self.excl_remove_btn.setIcon(QIcon.fromTheme("list-remove"))
         self.excl_remove_btn.clicked.connect(self._remove_exclusion)
-        for btn in (add_btn, add_typed_btn, self.excl_edit_btn, self.excl_remove_btn):
+        self.exclusion_buttons = (add_btn, add_typed_btn, self.excl_edit_btn, self.excl_remove_btn)
+        for btn in self.exclusion_buttons:
             btn.setFixedHeight(32)
             excl_buttons.addWidget(btn)
         excl_buttons.addStretch()
@@ -2844,6 +2845,9 @@ class SchedulerPage(PlainDialogs, QWidget):
         buttons_row = QHBoxLayout()
         buttons_row.addStretch()
 
+        self.validation_label = QLabel()
+        self.validation_label.hide()
+        buttons_row.addWidget(self.validation_label)
         self.save_btn = QPushButton("Salva Pianificazione")
         self.save_btn.setObjectName("PrimaryButton")
         self.save_btn.setFixedHeight(36)
@@ -2945,18 +2949,25 @@ class SchedulerPage(PlainDialogs, QWidget):
                 self._annotate_exclusion(item, decision)
 
     def _update_exclusion_buttons(self) -> None:
-        selected = bool(self.excl_list.selectedItems())
+        enabled = not (self._put_running or self._save_running)
+        self.save_btn.setEnabled(enabled)
+        self.excl_list.setEnabled(enabled)
+        for button in self.exclusion_buttons:
+            button.setEnabled(enabled)
+        selected = enabled and bool(self.excl_list.selectedItems())
         self.excl_edit_btn.setEnabled(selected)
         self.excl_remove_btn.setEnabled(selected)
 
     def _put_exclusion(self, raw: str, replace: QListWidgetItem | None = None) -> None:
         """Aggiunge (o sostituisce) una voce se la regola la accetta. Gli
         errori bloccano; gli avvisi restano visibili sulla voce. L'esito
-        arriva da run_off_gui_thread: finché non arriva, un'altra aggiunta
-        è ignorata."""
-        if self._put_running:
+        arriva da run_off_gui_thread con i comandi temporaneamente disabilitati."""
+        if self._put_running or self._save_running:
             return
         self._put_running = True
+        self._update_exclusion_buttons()
+        self.validation_label.setText("Verifica della cartella in corso…")
+        self.validation_label.show()
         roots = self._exclusion_roots()
         run_off_gui_thread(
             lambda: decide_exclusion(raw, roots=roots),
@@ -2965,6 +2976,8 @@ class SchedulerPage(PlainDialogs, QWidget):
 
     def _put_done(self, decision, replace: QListWidgetItem | None) -> None:
         self._put_running = False
+        self._update_exclusion_buttons()
+        self.validation_label.hide()
         title = "Cartelle escluse"
         if isinstance(decision, Exception):
             QMessageBox.warning(self, title, f"Impossibile verificare la cartella: {decision}")
@@ -3050,10 +3063,10 @@ class SchedulerPage(PlainDialogs, QWidget):
         frattempo: rileggere la casella dopo la validazione salvava la
         pianificazione attiva con una cartella mai validata come tale.
         """
-        if self._save_running:
+        if self._save_running or self._put_running:
             return
         self._save_running = True
-        self.save_btn.setEnabled(False)
+        self._update_exclusion_buttons()
         form = _ScheduleForm(
             enabled=self.enable_check.isChecked(),
             interval=self.interval_spin.value(),
@@ -3070,7 +3083,7 @@ class SchedulerPage(PlainDialogs, QWidget):
 
     def _save_end(self) -> None:
         self._save_running = False
-        self.save_btn.setEnabled(True)
+        self._update_exclusion_buttons()
 
     def _save_validated(self, result, form: "_ScheduleForm") -> None:
         title = "Pianificazione Scansioni"

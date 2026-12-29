@@ -534,3 +534,24 @@ def test_tentativi_ripetuti_non_cancellano_i_log_delle_scansioni_vere(env, monke
     assert all(p.exists() for p in vecchi)
     ((_, _, _),) = voci
     assert "clamd non raggiungibile" in nuovi[0].read_text()
+
+
+@pytest.mark.parametrize("errore", [False, True])
+def test_comandi_esclusioni_durante_verifica(env, monkeypatch, errore):
+    page = _page(env, [str(env.home / "vm")])
+    page.excl_list.setCurrentRow(0)
+    execute = _trattenuto(monkeypatch)
+    if errore:
+        def fail(*args, **kwargs):
+            raise OSError("disco non disponibile")
+        monkeypatch.setattr(mw, "decide_exclusion", fail)
+    page._put_exclusion(str(env.home / "cache"))
+    assert not page.save_btn.isEnabled()
+    assert not page.excl_list.isEnabled()
+    assert all(not button.isEnabled() for button in page.exclusion_buttons)
+    assert not page.validation_label.isHidden()
+    execute()
+    assert page.save_btn.isEnabled() and page.excl_list.isEnabled()
+    assert all(button.isEnabled() for button in page.exclusion_buttons)
+    assert page.validation_label.isHidden()
+    assert page.excl_list.count() == (1 if errore else 2)
