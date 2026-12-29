@@ -5,7 +5,7 @@
 .\" Coerenza con il parser di klamav_py/gui/app.py e con la pagina
 .\" inglese verificata da tests/test_manpage.py.
 .\"
-.TH KLAMAV-PY-GUI 1 "2026-12-28" "KlamAV-Py 0.2.2" "Comandi utente"
+.TH KLAMAV-PY-GUI 1 "2026-12-29" "KlamAV-Py 0.2.3" "Comandi utente"
 .\" Sillabazione disattivata: i pattern italiani non sono garantiti ovunque
 .nh
 .
@@ -76,6 +76,10 @@ Akonadi (KMail) può servire
 La pagina Pianificazione attiva e configura le scansioni automatiche
 (intervallo in ore o giorni, cartella, cartelle escluse), che girano
 mentre l'applicazione è aperta, anche solo nella system tray.
+Puoi annullare una verifica delle cartelle senza salvare le modifiche.
+Dopo una scansione incompleta la pagina mostra il motivo, l'ora
+dell'ultimo tentativo e quella prevista per il prossimo.
+.PP
 Fino alla versione 0.1.21 i pacchetti installavano anche una scansione
 programmata di sistema
 .RB ( klamav\-scan.timer ),

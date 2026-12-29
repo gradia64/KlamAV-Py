@@ -6,6 +6,25 @@ the description of its GitHub release. The extended detail up to 0.1.3
 and the audit rounds are in `docs/CHANGELOG-archive.md` (Italian).
 
 ---
+## 0.2.3 — 2026-12-29
+
+### Fixed
+- Settings now checks and prepares the quarantine folder in the background.
+  Saving uses the values selected when you clicked Save.
+- If writing the quarantine index fails during recovery, KlamAV-Py keeps
+  the pending operation and retries it on the next load.
+- The Quarantine page now shows recovery results from manual, scheduled
+  and Real-Time scans.
+- Scheduling disables conflicting actions while checking an exclusion.
+  You can cancel a pending check without saving changes. Late results
+  cannot overwrite a newer selection.
+- After an incomplete scheduled scan, Scheduling shows when the next
+  retry is expected. Turning scheduling off clears the retry time.
+
+### Release
+- Regression tests cover all six fixes. Total: 1069 tests.
+
+---
 ## 0.2.2 — 2026-12-28
 
 ### Fixed

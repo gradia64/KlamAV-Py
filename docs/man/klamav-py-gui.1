@@ -5,7 +5,7 @@
 .\" Consistency with the parser in klamav_py/gui/app.py and with the
 .\" Italian page is checked by tests/test_manpage.py.
 .\"
-.TH KLAMAV-PY-GUI 1 "2026-12-28" "KlamAV-Py 0.2.2" "User Commands"
+.TH KLAMAV-PY-GUI 1 "2026-12-29" "KlamAV-Py 0.2.3" "User Commands"
 .
 .SH NAME
 klamav-py-gui \- KlamAV-Py graphical interface for the ClamAV daemon
@@ -76,6 +76,10 @@ The Scheduling page
 turns on and configures the automatic scans (interval in hours or days,
 folder, excluded folders), which run while the application is open, even
 only in the system tray.
+You can cancel a pending folder check without saving changes.
+After an incomplete scan the page shows the reason, the time of the
+last attempt and the expected time of the next retry.
+.PP
 Up to version 0.1.21 the packages also installed a scheduled system scan
 .RB ( klamav\-scan.timer ),
 now removed.
