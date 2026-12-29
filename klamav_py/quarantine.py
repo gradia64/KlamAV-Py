@@ -141,6 +141,10 @@ class _CorruptIndex(Exception):
     pass
 
 
+class _IndexWriteFailed(Exception):
+    """Intento valido da riprovare al prossimo caricamento."""
+
+
 class _InvalidIntent(Exception):
     pass
 
@@ -424,6 +428,11 @@ class Quarantine:
                 mark = self.dir / f".{dest_name}{COPY_MARK_SUFFIX}"
                 try:
                     outcome = self._recover_one(os.read(fd, 64 * 1024), copying=mark.exists())
+                except _IndexWriteFailed as exc:
+                    # Conserva anche il segno di copia per il prossimo tentativo.
+                    done.append(RecoveryOutcome(
+                        self.dir / dest_name, f"recupero rinviato: indice non salvato ({exc})"))
+                    continue
                 except Exception as exc:  # noqa: BLE001 - mai dal costruttore
                     # Intento non valido o errore imprevisto: l'intento si
                     # mette da parte (mai cancellato) e dest, se c'è, resta
@@ -572,7 +581,10 @@ class Quarantine:
         entries = self._load_index()
         if not any(e.quarantined_path == str(dest) for e in entries):
             entries.append(entry)
-            self._write_index(entries)
+            try:
+                self._write_index(entries)
+            except OSError as exc:
+                raise _IndexWriteFailed(str(exc)) from exc
         return RecoveryOutcome(dest, outcome, str(original))
 
     # -- quarantena ------------------------------------------------------

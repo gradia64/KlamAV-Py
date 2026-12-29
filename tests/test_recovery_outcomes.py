@@ -236,3 +236,18 @@ def test_nessuna_notifica_se_la_pagina_e_visibile(app, tmp_path):
         window.tray_icon.showMessage.assert_not_called()
     finally:
         window.close()
+
+
+@pytest.mark.parametrize("code", [errno.ENOSPC, errno.EDQUOT, errno.EIO])
+def test_indice_non_scrivibile_recupero_rinviato(tmp_path, code):
+    directory, original, _ = completata(tmp_path)
+    intent, = directory.glob(".*.intent")
+    with patch.object(Quarantine, "_write_index", side_effect=OSError(code, os.strerror(code))):
+        q = Quarantine(directory)
+    assert intent.exists()
+    assert "rinviato" in q.recovered[0].outcome
+    assert not list(directory.glob("*.corrupt-*"))
+    q = Quarantine(directory)
+    assert not intent.exists()
+    assert [entry.original_path for entry in q.list_entries()] == [str(original)]
+    assert not q.recover_interrupted()
