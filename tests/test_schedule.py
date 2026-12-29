@@ -93,6 +93,7 @@ class _Window:
         self.scheduler_page = _Page()
         self._schedule_grace_until = mw.time.monotonic() + grace_left
         self._schedule_late_noted = False
+        self._schedule_aborted_noted = False
         self.runs = 0
 
     def _run_scheduled_scan(self):
@@ -124,3 +125,28 @@ def test_last_run_illeggibile_trattato_come_assente():
     assert w._schedule_last_run() is None
     w._check_schedule()
     assert w.runs == 0
+
+
+def test_ritentativo_usa_la_scadenza_del_timer(monkeypatch):
+    from types import SimpleNamespace
+
+    now = 1_800_000_000
+    monkeypatch.setattr(mw.time, "time", lambda: now)
+    w = _Window(last_run=now - 30 * H)
+    w._schedule_aborted_noted = True
+    w.schedule_timer = SimpleNamespace(remainingTime=lambda: 17000)
+    w._update_next_run_label()
+    label = w.scheduler_page.next_run
+    assert "Prossimo tentativo" in label
+    assert mw.datetime.fromtimestamp(now + 17).strftime("%H:%M:%S") in label
+    w._schedule_aborted_noted = False
+    w._update_next_run_label()
+    assert "Prossimo tentativo" not in w.scheduler_page.next_run
+
+
+def test_disattivazione_durante_scansione_non_annuncia_ritentativo():
+    w = _Window(last_run=mw.time.time() - 30 * H)
+    w.settings.setValue("schedule_enabled", False)
+    w._schedule_aborted_noted = True
+    w._update_next_run_label()
+    assert w.scheduler_page.next_run == ""

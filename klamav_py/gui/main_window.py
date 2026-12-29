@@ -2873,6 +2873,7 @@ class SchedulerPage(PlainDialogs, QWidget):
         # UI visibile finché non finisce — problema emerso nei test del
         # 28/08 con la scansione da 330k file invisibile per un'ora).
         self.execution_status_label = QLabel("")
+        self.execution_status_label.setTextFormat(Qt.PlainText)
         self.execution_status_label.setWordWrap(True)
         self.execution_status_label.setStyleSheet("")
         set_muted(self.execution_status_label)
@@ -4273,6 +4274,7 @@ X-GNOME-Autostart-enabled=true
         enabled = self.settings.value("schedule_enabled", False, type=bool)
         if not enabled:
             self.schedule_timer.stop()
+            self._schedule_aborted_noted = False
             self.scheduler_page.set_next_run("")
             return
 
@@ -4283,17 +4285,27 @@ X-GNOME-Autostart-enabled=true
             self.settings.setValue("schedule_last_run", time.time())
             self.settings.sync()
 
-        self._update_next_run_label()
         if not self.schedule_timer.isActive():
             self.schedule_timer.start()
+        self._update_next_run_label()
         # Controllo immediato: una scadenza già passata (PC spento, GUI
         # chiusa) si vede subito, non fra un minuto.
         QTimer.singleShot(0, self._check_schedule)
 
     def _update_next_run_label(self) -> None:
-        self.scheduler_page.set_next_run(
-            sched.describe_next(time.time(), self._schedule_last_run(), self._schedule_interval_s())
-        )
+        if not self.settings.value("schedule_enabled", False, type=bool):
+            self.scheduler_page.set_next_run("")
+            return
+        now = time.time()
+        last = self._schedule_last_run()
+        interval = self._schedule_interval_s()
+        label = sched.describe_next(now, last, interval)
+        if self._schedule_aborted_noted and sched.is_due(now, last, interval):
+            remaining = self.schedule_timer.remainingTime()
+            if remaining >= 0:
+                when = datetime.fromtimestamp(now + remaining / 1000)
+                label = f"Prossimo tentativo previsto alle {when:%H:%M:%S}."
+        self.scheduler_page.set_next_run(label)
 
     def _check_schedule(self) -> None:
         if not self.settings.value("schedule_enabled", False, type=bool):
@@ -4317,6 +4329,11 @@ X-GNOME-Autostart-enabled=true
                 )
             return
 
+        if self._schedule_aborted_noted:
+            if self.scan_page.worker is not None:
+                self._update_next_run_label()
+            else:
+                self.scheduler_page.set_next_run("")
         self._run_scheduled_scan()
 
     def _run_scheduled_scan(self) -> None:
@@ -4530,10 +4547,11 @@ X-GNOME-Autostart-enabled=true
             self.tray_icon.showMessage(APP_NAME, status, _icon(icon), 5000)
         elif first_abort:
             self._schedule_aborted_noted = True
+            retry = (" Verrà ritentata finché il problema non è risolto."
+                     if self.settings.value("schedule_enabled", False, type=bool) else "")
             self.tray_icon.showMessage(
                 APP_NAME,
-                f"Scansione programmata non completata: {aborted} "
-                "Verrà ritentata finché il problema non è risolto.",
+                f"Scansione programmata non completata: {aborted}{retry}",
                 _icon("dialog-warning"),
                 8000,
             )
