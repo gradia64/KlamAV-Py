@@ -1043,6 +1043,9 @@ class ScanPage(PlainDialogs, QWidget):
         self.worker.scanning.connect(self._on_scanning)
         self.worker.progress.connect(self._on_progress)
         self.worker.result_ready.connect(self._on_result)
+        page = getattr(self.window(), "quarantine_page", None)
+        if page is not None:
+            self.worker.recovered.connect(page.scan_recovered)
         self.worker.quarantined.connect(self._on_quarantined)
         self.worker.quarantine_outcome.connect(self._on_quarantine_outcome)
         self.worker.error.connect(self._on_error)
@@ -1700,6 +1703,12 @@ class QuarantinePage(PlainDialogs, QWidget):
             self.table.setItem(row, 2, QTableWidgetItem(when))
             self.table.item(row, 0).setData(Qt.UserRole, entry.quarantined_path)
 
+    def scan_recovered(self, directory: Path, recovered: list) -> None:
+        if directory != self.quarantine_dir:
+            return
+        self._show_recovered(recovered)
+        self.refresh()
+
     def _show_recovered(self, recovered: list) -> None:
         """Esiti del recupero di questo caricamento: nella pagina, e con
         una notifica della tray se la pagina non è visibile (finestra in
@@ -1707,6 +1716,8 @@ class QuarantinePage(PlainDialogs, QWidget):
         if not recovered:
             return
         lines = [describe_recovery(item) for item in recovered]
+        if self.recovery_label.text() == "\n".join(lines):
+            return  # stesso recupero rinviato, anche dopo refresh()
         self.recovery_label.setText("\n".join(lines))
         self.recovery_label.setVisible(True)
         main_window = self.window()
@@ -4339,6 +4350,9 @@ X-GNOME-Autostart-enabled=true
         self.bg_worker.acknowledged.connect(self._on_bg_acknowledged)
         self.bg_worker.report_only_found.connect(self._on_bg_report_only)
         self.bg_worker.finished_scan.connect(self._on_bg_finished)
+        page = getattr(self, "quarantine_page", None)
+        if page is not None:
+            self.bg_worker.recovered.connect(page.scan_recovered)
         self.bg_worker.quarantined.connect(self._on_quarantine_changed)
         self.bg_worker.quarantine_outcome.connect(self._on_bg_quarantine_outcome)
         self.bg_worker.start()
@@ -4922,6 +4936,9 @@ X-GNOME-Autostart-enabled=true
         self.realtime_worker.finished_scan.connect(self._on_realtime_finished)
         self.realtime_worker.acknowledged.connect(self._on_realtime_acknowledged)
         self.realtime_worker.report_only_found.connect(self.reports_page.add_report)
+        page = getattr(self, "quarantine_page", None)
+        if page is not None:
+            self.realtime_worker.recovered.connect(page.scan_recovered)
         self.realtime_worker.quarantined.connect(self._on_quarantine_changed)
         self.realtime_worker.quarantine_outcome.connect(self._on_realtime_quarantine_outcome)
         self.realtime_worker.start()

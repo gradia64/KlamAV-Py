@@ -58,6 +58,7 @@ class ScanWorker(QThread):
     result_ready = Signal(object)  # ScanResult, solo per infetti/errori/troppo-grandi
     scanning = Signal(str)  # path del file che si sta iniziando a scansionare (throttled)
     progress = Signal(object)  # ScanTotals, throttled
+    recovered = Signal(object, object)  # directory ed esiti del recupero
     quarantined = Signal(str)  # path originale del file appena messo in quarantena
     # Esito della quarantena automatica per ogni infetto, emesso SUBITO
     # DOPO il suo result_ready: (path, esito, dettaglio) con esito
@@ -298,6 +299,8 @@ class ScanWorker(QThread):
         # traversata in clamd_client.scan_stream.
         try:
             quarantine = Quarantine(self.quarantine_dir) if self.quarantine_dir else None
+            if quarantine is not None and quarantine.recovered:
+                self.recovered.emit(self.quarantine_dir, list(quarantine.recovered))
             quarantine_root = self.quarantine_dir.resolve() if self.quarantine_dir else None
         except Exception as exc:  # noqa: BLE001 - stesso testo della CLI
             self._not_started(f"Quarantena non utilizzabile: {exc}")

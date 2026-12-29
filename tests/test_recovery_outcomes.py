@@ -251,3 +251,24 @@ def test_indice_non_scrivibile_recupero_rinviato(tmp_path, code):
     assert not intent.exists()
     assert [entry.original_path for entry in q.list_entries()] == [str(original)]
     assert not q.recover_interrupted()
+
+
+@pytest.mark.parametrize("mode", ["manuale", "programmata", "realtime"])
+def test_recupero_durante_scansione(app, tmp_path, mode):
+    window = _finestra_con_tray()
+    page = _page(tmp_path / "q", window)
+    directory, original, _ = completata(tmp_path)
+    class Client:
+        def scan_stream(self, *args, **kwargs):
+            return iter(())
+
+    worker = mw.ScanWorker(ClamdEndpoint.unix(), original.parent, directory,
+                           strict_roots=mode == "programmata", realtime=mode == "realtime",
+                           client_factory=Client)
+    assert hasattr(worker, "recovered")
+    worker.recovered.connect(page.scan_recovered)
+    worker.run()
+    _page_wait(page)
+    assert str(original) in _page_text(page)
+    assert page.table.rowCount() == 1
+    window.tray_icon.showMessage.assert_called_once()
